@@ -15,6 +15,8 @@
   const cache = {};
   // Última sugestão desenhada para cada dia (usada ao confirmar)
   const suggestions = {};
+  // Onde o card ficou desenhado: serviço antes e serviço depois do almoço
+  const placements = {};
   let knownLocalities = null; // [{ locality, uses }] dos almoços anteriores
 
   // ── Utilitários ─────────────────────────────────────────────────────────
@@ -207,6 +209,9 @@
       ? String(record.after_appointment_id)
       : sug?.afterId;
     if (!afterId || !ids.includes(afterId)) afterId = ids[ids.length - 1];
+    // Serviço a seguir ao almoço, na ordem mostrada (vai para o relatório)
+    const nextItem = items.slice(ids.indexOf(afterId) + 1).find((a) => !!a.locality);
+    placements[iso] = { afterId, nextId: nextItem ? String(nextItem.id) : null };
 
     const lunch = cardHtml(iso, variant, record, sug || { time: '', locality: '' });
     return items.map((a) => build(a) + (String(a.id) === afterId ? lunch : '')).join('');
@@ -366,7 +371,8 @@
           locality: value,
           suggested_time: sug.time || null,
           suggested_locality: sug.locality || null,
-          after_appointment_id: sug.afterId || null,
+          after_appointment_id: placements[iso]?.afterId || sug.afterId || null,
+          next_appointment_id: placements[iso]?.nextId || null,
           _portalId: portalId(),
         }),
       });
@@ -400,6 +406,13 @@
   // ── Relatório "🍽️ Almoços" ──────────────────────────────────────────────
   const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   let reportRows = [];
+
+  // O mesmo critério do relatório por email (lib/lunch-breaks.js)
+  function localityCheck(locality, before, after) {
+    if (!before && !after) return null;
+    const same = (a, b) => !!norm(a) && norm(a).replace(/\s+/g, ' ') === norm(b).replace(/\s+/g, ' ');
+    return same(locality, before) || same(locality, after) ? 'ok' : 'diferente';
+  }
 
   function minutesOf(hhmm) {
     if (!hhmm) return null;
@@ -465,6 +478,9 @@
           late,
           diff,
           locality: r?.locality || '',
+          before: r?.before_locality || '',
+          after: r?.after_locality || '',
+          check: r ? localityCheck(r.locality, r.before_locality, r.after_locality) : null,
           by: r?.confirmed_by_name || '',
           ok: !!r,
         };
@@ -476,21 +492,26 @@
       const counts = {};
       confirmed.forEach((r) => { counts[r.locality] = (counts[r.locality] || 0) + 1; });
       const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const checked = confirmed.filter((r) => r.check);
+      const matches = checked.filter((r) => r.check === 'ok').length;
       summary.innerHTML = `
         <div class="lr-chip"><strong>${confirmed.length}</strong> de ${reportRows.length} dias confirmados</div>
+        <div class="lr-chip">Local bate com a rota <strong>${checked.length ? `${matches} de ${checked.length}` : '—'}</strong></div>
         <div class="lr-chip">Hora média <strong>${avg == null ? '—' : fmtHM(avg)}</strong></div>
         <div class="lr-chip">Mais frequente <strong>${top.length ? top.map(([l, n]) => `${esc(l)} (${n})`).join(', ') : '—'}</strong></div>`;
 
       if (!reportRows.length) { body.innerHTML = '<p class="lunch-report__empty">Sem dias com serviços neste período.</p>'; return; }
       body.innerHTML = `<table class="lunch-report__table">
-        <thead><tr><th>Dia</th><th>Serv.</th><th>Sugerido</th><th>Confirmado</th><th>Dif.</th><th>Localidade</th><th>Por</th></tr></thead>
+        <thead><tr><th>Dia</th><th>Serv.</th><th>Sugerido</th><th>Confirmado</th><th>Dif.</th><th>Antes</th><th>Almoço</th><th>Depois</th><th>Por</th></tr></thead>
         <tbody>${reportRows.map((r) => `<tr class="${r.ok ? '' : 'is-missing'}">
           <td>${r.weekday} ${dm(r.date)}</td>
           <td>${r.services || '—'}</td>
           <td>${esc(r.suggested || '—')}</td>
           <td>${r.ok ? esc(r.confirmed) + (r.late ? ' <em>(tardio)</em>' : '') : '<span class="lr-miss">não confirmado</span>'}</td>
           <td>${r.diff == null ? '—' : (r.diff > 0 ? '+' : '') + r.diff + ' min'}</td>
-          <td>${r.ok ? esc(r.locality) + (r.suggestedLocality && r.suggestedLocality !== r.locality ? ` <small>(sug. ${esc(r.suggestedLocality)})</small>` : '') : '—'}</td>
+          <td class="lr-ctx">${r.ok ? esc(r.before || '—') : '—'}</td>
+          <td>${r.ok ? `<span class="lr-loc lr-loc--${r.check || 'na'}" title="${r.check === 'ok' ? 'Bate com a localidade de um dos serviços à volta do almoço' : r.check === 'diferente' ? 'Não é a localidade do serviço antes nem do serviço depois' : 'Sem serviços à volta para comparar'}">${r.check === 'ok' ? '✓' : r.check === 'diferente' ? '⚠️' : ''} ${esc(r.locality)}</span>` : '—'}</td>
+          <td class="lr-ctx">${r.ok ? esc(r.after || '—') : '—'}</td>
           <td>${esc(r.by || '—')}</td>
         </tr>`).join('')}</tbody></table>`;
     } catch (e) {
@@ -502,8 +523,9 @@
     if (!reportRows.length) { toast('Sem dados para exportar', 'error'); return; }
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [
-      ['Data', 'Dia', 'Serviços', 'Hora sugerida', 'Localidade sugerida', 'Hora confirmada', 'Registo tardio', 'Diferença (min)', 'Localidade', 'Confirmado por'].map(q).join(';'),
-      ...reportRows.map((r) => [r.date, r.weekday, r.services, r.suggested, r.suggestedLocality, r.confirmed, r.late ? 'sim' : '', r.diff ?? '', r.locality, r.by].map(q).join(';')),
+      ['Data', 'Dia', 'Serviços', 'Hora sugerida', 'Localidade sugerida', 'Hora confirmada', 'Registo tardio', 'Diferença (min)', 'Localidade antes', 'Localidade do almoço', 'Localidade depois', 'Bate com a rota', 'Confirmado por'].map(q).join(';'),
+      ...reportRows.map((r) => [r.date, r.weekday, r.services, r.suggested, r.suggestedLocality, r.confirmed, r.late ? 'sim' : '', r.diff ?? '',
+        r.before, r.locality, r.after, r.check === 'ok' ? 'sim' : r.check === 'diferente' ? 'não' : '', r.by].map(q).join(';')),
     ];
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');

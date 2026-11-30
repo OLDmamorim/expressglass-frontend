@@ -2324,3 +2324,7 @@ body.printing-now > *:not(#print-container-temp) {
 .lunch-report__table small { color: #64748b; }
 .lr-miss { font-weight: 700; }
 .lunch-report__empty { color: #64748b; text-align: center; padding: 24px; }
+.lunch-report__table td.lr-ctx { color: #475569; }
+.lr-loc { font-weight: 700; white-space: nowrap; }
+.lr-loc--ok { color: #15803d; }
+.lr-loc--diferente { color: #b45309; background: #fffbeb; padding: 2px 6px; border-radius: 6px; }

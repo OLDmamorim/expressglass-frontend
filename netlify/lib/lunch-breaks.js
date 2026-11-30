@@ -20,7 +20,40 @@ const SCHEMA_SQL = `
     UNIQUE (portal_id, date)
   );
   ALTER TABLE portals ADD COLUMN IF NOT EXISTS report_emails TEXT[];
+  ALTER TABLE lunch_breaks ADD COLUMN IF NOT EXISTS next_appointment_id TEXT;
 `;
+
+// Localidade do serviço antes do almoço (after_appointment_id) e do serviço
+// a seguir (next_appointment_id, guardado ao confirmar; nos registos antigos,
+// o seguinte na ordem da rota). Usar com "FROM lunch_breaks lb".
+const LUNCH_CONTEXT_SQL = `
+  LEFT JOIN LATERAL (
+    SELECT a.locality, a.sortindex FROM appointments a
+     WHERE a.id::text = lb.after_appointment_id LIMIT 1
+  ) antes ON true
+  LEFT JOIN LATERAL (
+    SELECT a.locality FROM appointments a
+     WHERE a.portal_id = lb.portal_id AND a.date = lb.date
+       AND a.locality IS NOT NULL AND a.locality <> ''
+       AND (CASE WHEN lb.next_appointment_id IS NOT NULL
+                 THEN a.id::text = lb.next_appointment_id
+                 ELSE a.id::text <> COALESCE(lb.after_appointment_id, '')
+                      AND COALESCE(a.sortindex, 0) > COALESCE(antes.sortindex, 0) END)
+     ORDER BY a.sortindex ASC NULLS LAST, a.id ASC
+     LIMIT 1
+  ) depois ON true`;
+
+function sameLocality(a, b) {
+  const n = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  return !!n(a) && n(a) === n(b);
+}
+
+// O local do almoço bate certo com a rota? 'ok' se for a localidade do
+// serviço antes ou do seguinte; 'diferente' se não for nenhuma; null sem dados.
+function lunchLocalityCheck(locality, before, after) {
+  if (!before && !after) return null;
+  return sameLocality(locality, before) || sameLocality(locality, after) ? 'ok' : 'diferente';
+}
 
 let schemaReady = null;
 function ensureSchema(pool) {
@@ -125,6 +158,9 @@ function parseLunchInput(body) {
       afterAppointmentId: body?.after_appointment_id != null && body.after_appointment_id !== ''
         ? String(body.after_appointment_id).slice(0, 40)
         : null,
+      nextAppointmentId: body?.next_appointment_id != null && body.next_appointment_id !== ''
+        ? String(body.next_appointment_id).slice(0, 40)
+        : null,
     },
   };
 }
@@ -163,6 +199,8 @@ function lisbonDate(value) {
 
 module.exports = {
   SCHEMA_SQL,
+  LUNCH_CONTEXT_SQL,
+  lunchLocalityCheck,
   ensureSchema,
   isIsoDate,
   normalizeLocality,

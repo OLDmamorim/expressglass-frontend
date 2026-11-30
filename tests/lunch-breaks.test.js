@@ -9,6 +9,7 @@ const {
   parseLunchInput,
   reportWeekRange,
   lisbonHour,
+  lunchLocalityCheck,
   isIsoDate,
 } = require('../netlify/lib/lunch-breaks');
 const { buildWeeklyReportEmail, lunchDelayMinutes } = require('../netlify/lib/weekly-report');
@@ -44,10 +45,19 @@ test('quem pode ver e confirmar almoços de cada portal', () => {
 test('a confirmação exige data válida e localidade', () => {
   assert.equal(parseLunchInput({ date: '2026-02-30', locality: 'Braga' }).error, 'Data inválida');
   assert.match(parseLunchInput({ date: '2026-11-30', locality: ' ' }).error, /localidade/);
-  const ok = parseLunchInput({ date: '2026-11-30', locality: 'braga', suggested_time: '12:45', suggested_locality: 'braga', after_appointment_id: 812 });
+  const ok = parseLunchInput({ date: '2026-11-30', locality: 'braga', suggested_time: '12:45', suggested_locality: 'braga', after_appointment_id: 812, next_appointment_id: 813 });
   assert.deepEqual(ok.value, {
-    date: '2026-11-30', locality: 'Braga', suggestedTime: '12:45', suggestedLocality: 'Braga', afterAppointmentId: '812',
+    date: '2026-11-30', locality: 'Braga', suggestedTime: '12:45', suggestedLocality: 'Braga', afterAppointmentId: '812', nextAppointmentId: '813',
   });
+  assert.equal(parseLunchInput({ date: '2026-11-30', locality: 'Braga' }).value.nextAppointmentId, null);
+});
+
+test('o local do almoço bate certo se for o do serviço antes ou depois', () => {
+  assert.equal(lunchLocalityCheck('Barcelos', 'Barcelos', 'Esposende'), 'ok');
+  assert.equal(lunchLocalityCheck('Esposende', 'Barcelos', 'Esposende'), 'ok');
+  assert.equal(lunchLocalityCheck('Famalicão', 'famalicao', null), 'ok');
+  assert.equal(lunchLocalityCheck('Braga', 'Barcelos', 'Esposende'), 'diferente');
+  assert.equal(lunchLocalityCheck('Braga', null, null), null);
   assert.equal(parseLunchInput({ date: '2026-11-30', locality: 'Braga', suggested_time: '25:00' }).value.suggestedTime, null);
 });
 
@@ -88,13 +98,16 @@ test('o email semanal junta atividade e almoços e escapa o texto', () => {
     lunches: [{
       date: '2026-11-24', suggested_time: '12:45', suggested_locality: 'Braga', locality: 'Vila Verde',
       confirmed_at: '2026-11-24T13:05:00Z', confirmed_by_name: 'equipa1',
+      before_locality: 'Braga', after_locality: 'Barcelos',
     }],
   });
   assert.equal(email.subject, 'Relatório semanal — SM <Braga> (23/11 a 29/11)');
   assert.match(email.html, /SM &lt;Braga&gt;/);
   assert.match(email.html, /80%/);
   assert.match(email.html, /Vila Verde/);
-  assert.match(email.html, /sugerido Braga/);
+  assert.match(email.html, /<th[^>]*>Antes<\/th>/);
+  assert.match(email.html, /⚠️<\/span> <span[^>]*>Vila Verde/);
+  assert.match(email.html, /Local bate com a rota em 0 de 1/);
   assert.match(email.html, /\+20 min/);
   assert.match(email.html, /Sem confirmação: Quarta 25\/11/);
   assert.match(email.html, /9h15/);

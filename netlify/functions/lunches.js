@@ -12,6 +12,7 @@ const {
   isIsoDate,
   resolvePortalAccess,
   parseLunchInput,
+  LUNCH_CONTEXT_SQL,
 } = require('../lib/lunch-breaks');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
@@ -36,7 +37,13 @@ function userFromEvent(event) {
 
 const SELECT_COLUMNS = `
   id, portal_id, date::text AS date, suggested_time, suggested_locality, locality,
-  after_appointment_id, confirmed_at, confirmed_by_name, updated_at`;
+  after_appointment_id, next_appointment_id, confirmed_at, confirmed_by_name, updated_at`;
+
+// O mesmo, com as localidades dos serviços antes e depois do almoço.
+const SELECT_WITH_CONTEXT = `
+  lb.id, lb.portal_id, lb.date::text AS date, lb.suggested_time, lb.suggested_locality, lb.locality,
+  lb.after_appointment_id, lb.next_appointment_id, lb.confirmed_at, lb.confirmed_by_name, lb.updated_at,
+  antes.locality AS before_locality, depois.locality AS after_locality`;
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers, body: '' };
@@ -73,9 +80,11 @@ exports.handler = async (event) => {
       const to = params.date_to;
       if (!isIsoDate(from) || !isIsoDate(to)) return reply(400, { success: false, error: 'date_from e date_to obrigatórios' });
       const { rows } = await pool.query(
-        `SELECT ${SELECT_COLUMNS} FROM lunch_breaks
-          WHERE portal_id = $1 AND date BETWEEN $2 AND $3
-          ORDER BY date ASC`,
+        `SELECT ${SELECT_WITH_CONTEXT}
+           FROM lunch_breaks lb
+           ${LUNCH_CONTEXT_SQL}
+          WHERE lb.portal_id = $1 AND lb.date BETWEEN $2 AND $3
+          ORDER BY lb.date ASC`,
         [portalId, from, to]
       );
       // Para o relatório: dias com serviços na rua, para mostrar os que
@@ -106,15 +115,16 @@ exports.handler = async (event) => {
       const { rows } = await pool.query(
         `INSERT INTO lunch_breaks
            (portal_id, date, suggested_time, suggested_locality, locality,
-            after_appointment_id, confirmed_by, confirmed_by_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            after_appointment_id, next_appointment_id, confirmed_by, confirmed_by_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $9, $7, $8)
          ON CONFLICT (portal_id, date) DO UPDATE
            SET locality = EXCLUDED.locality,
                after_appointment_id = COALESCE(EXCLUDED.after_appointment_id, lunch_breaks.after_appointment_id),
+               next_appointment_id = COALESCE(EXCLUDED.next_appointment_id, lunch_breaks.next_appointment_id),
                updated_at = NOW()
          RETURNING ${SELECT_COLUMNS}`,
         [portalId, v.date, v.suggestedTime, v.suggestedLocality, v.locality,
-          v.afterAppointmentId, user.userId || null, user.username || null]
+          v.afterAppointmentId, user.userId || null, user.username || null, v.nextAppointmentId]
       );
       return reply(200, { success: true, data: rows[0] });
     }

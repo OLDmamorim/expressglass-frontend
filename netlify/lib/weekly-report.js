@@ -6,7 +6,7 @@
 // weekly-report.js permite ao admin pré-visualizar e enviar à mão.
 
 const { sendTransactionalEmail } = require('./email-service');
-const { ensureSchema, lisbonTime, lisbonDate } = require('./lunch-breaks');
+const { ensureSchema, lisbonTime, lisbonDate, LUNCH_CONTEXT_SQL, lunchLocalityCheck } = require('./lunch-breaks');
 
 const LOG_SQL = `
   CREATE TABLE IF NOT EXISTS weekly_report_log (
@@ -128,11 +128,13 @@ async function loadWeeklyData(pool, portalId, from, to) {
      GROUP BY 1 ORDER BY total DESC`, [portalId, from, to]);
 
   const { rows: lunches } = await pool.query(`
-    SELECT date::text AS date, suggested_time, suggested_locality, locality,
-           confirmed_at, confirmed_by_name
-      FROM lunch_breaks
-     WHERE portal_id = $1 AND date BETWEEN $2 AND $3
-     ORDER BY date`, [portalId, from, to]);
+    SELECT lb.date::text AS date, lb.suggested_time, lb.suggested_locality, lb.locality,
+           lb.confirmed_at, lb.confirmed_by_name,
+           antes.locality AS before_locality, depois.locality AS after_locality
+      FROM lunch_breaks lb
+      ${LUNCH_CONTEXT_SQL}
+     WHERE lb.portal_id = $1 AND lb.date BETWEEN $2 AND $3
+     ORDER BY lb.date`, [portalId, from, to]);
 
   return {
     portal,
@@ -193,7 +195,10 @@ function buildWeeklyReportEmail(data) {
   const lunchRows = lunches.map((l) => {
     const delay = lunchDelayMinutes(l.suggested_time, l.confirmed_at);
     const sameDay = lisbonDate(l.confirmed_at) === l.date;
-    const changed = l.suggested_locality && l.suggested_locality !== l.locality;
+    const check = lunchLocalityCheck(l.locality, l.before_locality, l.after_locality);
+    const mark = check === 'ok'
+      ? '<span style="color:#15803d;font-weight:700;">✓</span> '
+      : check === 'diferente' ? '<span style="color:#b45309;font-weight:700;">⚠️</span> ' : '';
     return [
       `${esc(weekday(l.date))} ${esc(dm(l.date))}`,
       esc(l.suggested_time || '—'),
@@ -201,13 +206,17 @@ function buildWeeklyReportEmail(data) {
         ? esc(lisbonTime(l.confirmed_at))
         : `<span style="color:#b45309;">${esc(lisbonTime(l.confirmed_at))} (a ${esc(dm(lisbonDate(l.confirmed_at)))})</span>`,
       delay == null || !sameDay ? '—' : esc(`${delay > 0 ? '+' : ''}${delay} min`),
-      changed
-        ? `${esc(l.locality)} <span style="color:#64748b;">(sugerido ${esc(l.suggested_locality)})</span>`
-        : esc(l.locality),
+      `<span style="color:#64748b;">${esc(l.before_locality || '—')}</span>`,
+      check === 'diferente'
+        ? `${mark}<span style="color:#b45309;font-weight:700;">${esc(l.locality)}</span>`
+        : `${mark}<strong>${esc(l.locality)}</strong>`,
+      `<span style="color:#64748b;">${esc(l.after_locality || '—')}</span>`,
       esc(l.confirmed_by_name || '—'),
     ];
   });
   const lunchesMissing = workDays.filter((d) => !lunchByDate.has(d));
+  const lunchChecks = lunches.map((l) => lunchLocalityCheck(l.locality, l.before_locality, l.after_locality)).filter(Boolean);
+  const lunchMatches = lunchChecks.filter((c) => c === 'ok').length;
 
   const title = `Relatório semanal — ${portal.name}`;
   const period = `${dm(range.from)} a ${dm(range.to)}`;
@@ -240,8 +249,9 @@ function buildWeeklyReportEmail(data) {
     ${table(['Motivo', 'Serviços'], byMotivo.map((r) => [esc(r.motivo), esc(int(r.total))]), '')}` : ''}
 
     <h2 style="font-size:15px;color:#0b2d64;margin:22px 0 4px;">Almoços</h2>
-    <p style="margin:0 0 4px;font-size:13px;color:#475569;">${lunches.length} confirmado(s)${workDays.length ? ` em ${workDays.length} dia(s) com serviços` : ''}.${lunchesMissing.length ? ` Sem confirmação: ${esc(lunchesMissing.map((d) => `${weekday(d)} ${dm(d)}`).join(', '))}.` : ''}</p>
-    ${table(['Dia', 'Sugerido', 'Confirmado', 'Diferença', 'Localidade', 'Por'], lunchRows, 'Nenhum almoço confirmado nesta semana.')}
+    <p style="margin:0 0 4px;font-size:13px;color:#475569;">${lunches.length} confirmado(s)${workDays.length ? ` em ${workDays.length} dia(s) com serviços` : ''}.${lunchesMissing.length ? ` Sem confirmação: ${esc(lunchesMissing.map((d) => `${weekday(d)} ${dm(d)}`).join(', '))}.` : ''}${lunchChecks.length ? ` Local bate com a rota em ${lunchMatches} de ${lunchChecks.length}.` : ''}</p>
+    ${table(['Dia', 'Sugerido', 'Confirmado', 'Diferença', 'Antes', 'Almoço', 'Depois', 'Por'], lunchRows, 'Nenhum almoço confirmado nesta semana.')}
+    ${lunchRows.length ? '<p style="margin:-10px 0 14px;font-size:11px;color:#64748b;">Antes / Depois: localidade do serviço antes e do serviço a seguir ao almoço. ✓ o local do almoço é uma delas; ⚠️ não é nenhuma.</p>' : ''}
 
     <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;">Email automático da EG Agenda. Para mudar quem recebe, editar o portal no painel de administração.</p>
   </div>
