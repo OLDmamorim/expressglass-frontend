@@ -24,22 +24,30 @@ const SCHEMA_SQL = `
 `;
 
 // Localidade do serviço antes do almoço (after_appointment_id) e do serviço
-// a seguir (next_appointment_id, guardado ao confirmar; nos registos antigos,
-// o seguinte na ordem da rota). Usar com "FROM lunch_breaks lb".
+// a seguir (next_appointment_id, guardado ao confirmar). Nos registos sem
+// next_appointment_id, o seguinte na ordem da agenda: 1.º e 2.º serviço,
+// depois a ordem da rota e a data de criação (rotas por otimizar têm todas a
+// mesma ordem). Usar com "FROM lunch_breaks lb".
 const LUNCH_CONTEXT_SQL = `
   LEFT JOIN LATERAL (
-    SELECT a.locality, a.sortindex FROM appointments a
+    SELECT a.locality FROM appointments a
      WHERE a.id::text = lb.after_appointment_id LIMIT 1
   ) antes ON true
   LEFT JOIN LATERAL (
-    SELECT a.locality FROM appointments a
-     WHERE a.portal_id = lb.portal_id AND a.date = lb.date
-       AND a.locality IS NOT NULL AND a.locality <> ''
-       AND (CASE WHEN lb.next_appointment_id IS NOT NULL
-                 THEN a.id::text = lb.next_appointment_id
-                 ELSE a.id::text <> COALESCE(lb.after_appointment_id, '')
-                      AND COALESCE(a.sortindex, 0) > COALESCE(antes.sortindex, 0) END)
-     ORDER BY a.sortindex ASC NULLS LAST, a.id ASC
+    WITH dia AS (
+      SELECT a.id::text AS id, a.locality,
+             ROW_NUMBER() OVER (
+               ORDER BY (a.first_of_day IS TRUE) DESC, (a.second_of_day IS TRUE) DESC,
+                        a.sortindex ASC NULLS LAST, a.created_at ASC NULLS LAST, a.id ASC) AS rn
+        FROM appointments a
+       WHERE a.portal_id = lb.portal_id AND a.date = lb.date
+         AND a.locality IS NOT NULL AND a.locality <> ''
+    )
+    SELECT d.locality FROM dia d
+     WHERE CASE WHEN lb.next_appointment_id IS NOT NULL
+                THEN d.id = lb.next_appointment_id
+                ELSE d.rn > (SELECT x.rn FROM dia x WHERE x.id = lb.after_appointment_id) END
+     ORDER BY d.rn
      LIMIT 1
   ) depois ON true`;
 
