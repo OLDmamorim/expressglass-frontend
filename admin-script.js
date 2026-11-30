@@ -368,6 +368,66 @@ async function previewWeeklyReport() {
   }
 }
 
+// Gestores de zona do PoweringEG como responsáveis do relatório semanal
+async function openGestoresImport() {
+  const body = document.getElementById('gestoresImportBody');
+  const saveBtn = document.getElementById('gestoresImportSave');
+  body.innerHTML = '<p style="color:#64748b;">A ler o PoweringEG…</p>';
+  saveBtn.disabled = true;
+  openModal('gestoresImportModal');
+  try {
+    const res = await authClient.authenticatedFetch('/.netlify/functions/weekly-report?action=gestores');
+    const data = await res.json();
+    if (!data.success) { body.innerHTML = `<p style="color:#dc2626;">${escapeUserHtml(data.error || 'Erro')}</p>`; return; }
+    const rows = data.plan.map(p => {
+      const origem = p.origem === 'loja_principal' ? ' <small style="color:#64748b;">(da loja principal)</small>' : '';
+      const gestores = p.gestores.length
+        ? p.gestores.map(g => `${escapeUserHtml(g.nome)} &lt;${escapeUserHtml(g.email)}&gt;`).join('<br>') + origem
+        : `<span style="color:#b45309;">${escapeUserHtml(p.motivo || '—')}</span>`;
+      const atuais = p.atuais.length ? p.atuais.map(escapeUserHtml).join('<br>') : '<span style="color:#94a3b8;">—</span>';
+      const estado = p.alterado ? '' : (p.gestores.length ? '<small style="color:#16a34a;">já está</small>' : '');
+      return `<tr>
+        <td style="padding:6px;"><input type="checkbox" class="gi-check" value="${p.portal_id}" ${p.alterado ? 'checked' : 'disabled'}></td>
+        <td style="padding:6px;font-weight:600;">${escapeUserHtml(p.portal)}${p.loja ? `<br><small style="color:#64748b;">${escapeUserHtml(p.loja)}</small>` : ''}</td>
+        <td style="padding:6px;font-size:13px;">${gestores}</td>
+        <td style="padding:6px;font-size:13px;">${atuais} ${estado}</td>
+      </tr>`;
+    }).join('');
+    body.innerHTML = `<table class="data-table" style="width:100%;">
+      <thead><tr><th></th><th>Portal</th><th>Gestores no PoweringEG</th><th>Responsáveis atuais</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+    const update = () => { saveBtn.disabled = !body.querySelector('.gi-check:checked'); };
+    body.querySelectorAll('.gi-check').forEach(c => c.addEventListener('change', update));
+    update();
+  } catch (error) {
+    console.error('Erro ao ler gestores:', error);
+    body.innerHTML = '<p style="color:#dc2626;">Não foi possível ler os gestores do PoweringEG.</p>';
+  }
+}
+
+async function saveGestoresImport() {
+  const ids = [...document.querySelectorAll('#gestoresImportBody .gi-check:checked')].map(c => Number(c.value));
+  if (!ids.length) return;
+  const saveBtn = document.getElementById('gestoresImportSave');
+  saveBtn.disabled = true;
+  try {
+    const res = await authClient.authenticatedFetch('/.netlify/functions/weekly-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'gestores', portal_ids: ids })
+    });
+    const data = await res.json();
+    if (!data.success) { showToast(data.error || 'Não foi possível gravar', 'error'); saveBtn.disabled = false; return; }
+    showToast(`Responsáveis atualizados em ${data.updated.length} portal(is)`, 'success');
+    closeModal('gestoresImportModal');
+    loadPortals();
+  } catch (error) {
+    console.error('Erro ao gravar gestores:', error);
+    showToast('Não foi possível gravar', 'error');
+    saveBtn.disabled = false;
+  }
+}
+
 async function sendWeeklyReportNow() {
   if (!editingPortalId) return;
   const typed = document.getElementById('portalReportEmails').value.trim();

@@ -46,7 +46,10 @@
     <div id="portalsTab" class="tab-content active">
       <div class="content-header">
         <h2>Gestão de Portais</h2>
-        <button id="addPortalBtn" class="btn-primary">+ Novo Portal</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" onclick="openGestoresImport()" title="Pôr os gestores de zona do PoweringEG como responsáveis do relatório semanal">👥 Importar gestores do PoweringEG</button>
+          <button id="addPortalBtn" class="btn-primary">+ Novo Portal</button>
+        </div>
       </div>
       <div class="table-container">
         <table class="data-table">
@@ -510,6 +513,22 @@
 </div><!-- fim admin-container -->
 
   <!-- Modal: Portal -->
+  <!-- Modal: Importar gestores de zona do PoweringEG -->
+  <div id="gestoresImportModal" class="modal">
+    <div class="modal-content" style="max-width:820px;width:95%;max-height:90vh;overflow-y:auto;">
+      <div class="modal-header">
+        <h3>👥 Gestores de zona → responsáveis do relatório</h3>
+        <button class="modal-close">&times;</button>
+      </div>
+      <p style="margin:0 0 12px;font-size:13px;color:#475569;">Os emails dos gestores da loja PoweringEG de cada portal juntam-se aos que o portal já tem; nenhum é apagado. Escolha os portais e grave.</p>
+      <div id="gestoresImportBody"><p style="color:#64748b;">A ler o PoweringEG…</p></div>
+      <div class="form-actions">
+        <button type="button" class="btn-secondary modal-close">Cancelar</button>
+        <button type="button" class="btn-primary" id="gestoresImportSave" onclick="saveGestoresImport()" disabled>Gravar selecionados</button>
+      </div>
+    </div>
+  </div>
+
   <div id="portalModal" class="modal">
     <div class="modal-content">
       <div class="modal-header">

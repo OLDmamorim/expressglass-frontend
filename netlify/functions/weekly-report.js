@@ -4,7 +4,38 @@
 //        aos emails do portal; to_emails substitui os destinatários)
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
-const { isIsoDate, reportWeekRange, parseReportEmails } = require('../lib/lunch-breaks');
+const https = require('https');
+const { isIsoDate, reportWeekRange, parseReportEmails, ensureSchema } = require('../lib/lunch-breaks');
+const { planGestoresImport } = require('../lib/report-recipients');
+
+const POWERING_KEY = process.env.POWERING_EG_API_KEY;
+const POWERING_HOST = process.env.POWERING_EG_HOST || 'poweringeg.pt';
+
+function fetchPowering(path) {
+  return new Promise((resolve, reject) => {
+    if (!POWERING_KEY) { reject(new Error('POWERING_EG_API_KEY não configurada')); return; }
+    const req = https.request(
+      {
+        hostname: POWERING_HOST,
+        path: `/api/external${path}`,
+        method: 'GET',
+        headers: { 'X-API-Key': POWERING_KEY, 'Content-Type': 'application/json' },
+        timeout: 15000,
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (c) => { data += c; });
+        res.on('end', () => {
+          if (res.statusCode !== 200) { reject(new Error(`PoweringEG HTTP ${res.statusCode}`)); return; }
+          try { resolve(JSON.parse(data)); } catch (_e) { reject(new Error('resposta inválida')); }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('tempo limite')));
+    req.on('error', reject);
+    req.end();
+  });
+}
 const { loadWeeklyData, buildWeeklyReportEmail, sendWeeklyReport } = require('../lib/weekly-report');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
@@ -44,6 +75,33 @@ exports.handler = async (event) => {
     try { body = JSON.parse(event.body); } catch (_e) { return reply(400, { success: false, error: 'Pedido inválido' }); }
   }
   const input = event.httpMethod === 'GET' ? params : body;
+
+  // Gestores de zona do PoweringEG como responsáveis:
+  //   GET  ?action=gestores                         → proposta por portal (não grava)
+  //   POST { action: 'gestores', portal_ids: [..] } → grava a proposta nesses portais
+  if (input.action === 'gestores') {
+    try {
+      await ensureSchema(pool);
+      const { rows: portals } = await pool.query(
+        `SELECT id, name, powering_loja_id, COALESCE(report_emails, '{}') AS report_emails
+           FROM portals ORDER BY name`
+      );
+      const data = await fetchPowering('/gestores-lojas');
+      const plan = planGestoresImport(portals, data.lojas || []);
+      if (event.httpMethod === 'GET') return reply(200, { success: true, plan });
+
+      const wanted = new Set((Array.isArray(input.portal_ids) ? input.portal_ids : []).map(Number));
+      const toSave = plan.filter((p) => p.alterado && wanted.has(p.portal_id));
+      for (const p of toSave) {
+        await pool.query('UPDATE portals SET report_emails = $1 WHERE id = $2', [p.propostos, p.portal_id]);
+      }
+      return reply(200, { success: true, updated: toSave.map((p) => ({ portal_id: p.portal_id, portal: p.portal, emails: p.propostos })) });
+    } catch (error) {
+      console.error('[weekly-report] gestores', error.message);
+      return reply(502, { success: false, error: `Não foi possível ler os gestores do PoweringEG (${error.message})` });
+    }
+  }
+
   const portalId = parseInt(input.portal_id, 10);
   if (!portalId) return reply(400, { success: false, error: 'Indique o portal' });
   const range = rangeFrom(input);
