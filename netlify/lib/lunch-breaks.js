@@ -129,14 +129,22 @@ function parseLunchInput(body) {
   };
 }
 
-// Segunda-feira (ISO) da semana anterior à data dada, e o domingo seguinte.
-function previousWeekRange(now = new Date()) {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const dow = d.getUTCDay() || 7; // 1 = segunda ... 7 = domingo
-  const thisMonday = new Date(d.getTime() - (dow - 1) * 86400000);
-  const from = new Date(thisMonday.getTime() - 7 * 86400000);
-  const to = new Date(thisMonday.getTime() - 86400000);
+// O relatório sai à sexta às 17h e cobre os 7 dias que acabam nessa sexta
+// (de sábado a sexta), para não deixar de fora os sábados de trabalho.
+// Noutro dia qualquer devolve a última semana fechada, a da sexta anterior.
+function reportWeekRange(now = new Date()) {
+  const iso = lisbonDate(now);
+  const d = new Date(`${iso}T12:00:00Z`);
+  const sinceFriday = (d.getUTCDay() - 5 + 7) % 7; // 0 = sexta
+  const to = new Date(d.getTime() - sinceFriday * 86400000);
+  const from = new Date(to.getTime() - 6 * 86400000);
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
+}
+
+// Hora atual em Lisboa (0-23), para o agendamento em UTC acertar nas 17h
+// tanto no inverno como no verão.
+function lisbonHour(now = new Date()) {
+  return parseInt(now.toLocaleString('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hour12: false }), 10) % 24;
 }
 
 function lisbonTime(value) {
@@ -162,7 +170,8 @@ module.exports = {
   parseReportEmails,
   resolvePortalAccess,
   parseLunchInput,
-  previousWeekRange,
+  reportWeekRange,
+  lisbonHour,
   lisbonTime,
   lisbonDate,
 };

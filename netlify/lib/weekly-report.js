@@ -1,7 +1,7 @@
 'use strict';
 
 // Relatório semanal por portal: atividade da semana + almoços da equipa.
-// Enviado à segunda de manhã aos responsáveis definidos no portal
+// Enviado à sexta às 17h aos responsáveis definidos no portal
 // (portals.report_emails). Quem envia é o weekly-report-cron; o
 // weekly-report.js permite ao admin pré-visualizar e enviar à mão.
 

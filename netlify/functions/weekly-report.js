@@ -1,10 +1,10 @@
 // netlify/functions/weekly-report.js — só admin
 //   GET  ?portal_id[&from&to]            → pré-visualização (HTML) do relatório
-//   POST { portal_id, from?, to?, to_emails? } → envia já (por omissão a semana passada,
+//   POST { portal_id, from?, to?, to_emails? } → envia já (por omissão a última semana, de sábado a sexta,
 //        aos emails do portal; to_emails substitui os destinatários)
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
-const { isIsoDate, previousWeekRange, parseReportEmails } = require('../lib/lunch-breaks');
+const { isIsoDate, reportWeekRange, parseReportEmails } = require('../lib/lunch-breaks');
 const { loadWeeklyData, buildWeeklyReportEmail, sendWeeklyReport } = require('../lib/weekly-report');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
@@ -31,7 +31,7 @@ function rangeFrom(input) {
   if (isIsoDate(input.from) && isIsoDate(input.to) && input.from <= input.to) {
     return { from: input.from, to: input.to };
   }
-  return previousWeekRange(new Date());
+  return reportWeekRange(new Date());
 }
 
 exports.handler = async (event) => {

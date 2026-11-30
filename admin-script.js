@@ -378,7 +378,7 @@ async function sendWeeklyReportNow() {
     return;
   }
   if (!saved) { showToast('Indique pelo menos um email', 'error'); return; }
-  if (!confirm(`Enviar já o relatório da semana passada para:\n${saved}?`)) return;
+  if (!confirm(`Enviar já o relatório da última semana (sábado a sexta) para:\n${saved}?`)) return;
   try {
     const res = await authClient.authenticatedFetch('/.netlify/functions/weekly-report', {
       method: 'POST',

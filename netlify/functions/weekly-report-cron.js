@@ -1,14 +1,19 @@
 // netlify/functions/weekly-report-cron.js
-// Segunda de manhã: envia a cada portal com emails de relatório definidos o
-// relatório da semana anterior (atividade + almoços). Agendado no netlify.toml.
+// Sexta às 17h (Lisboa): envia a cada portal com emails de relatório definidos o
+// relatório da semana, de sábado a sexta (atividade + almoços). Agendado no
+// netlify.toml às 16h e 17h UTC; só avança quando em Lisboa são 17h.
 const { Pool } = require('pg');
-const { previousWeekRange, ensureSchema } = require('../lib/lunch-breaks');
+const { reportWeekRange, lisbonHour, ensureSchema } = require('../lib/lunch-breaks');
 const { sendWeeklyReport, alreadySent } = require('../lib/weekly-report');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 
 exports.handler = async () => {
-  const range = previousWeekRange(new Date());
+  const now = new Date();
+  if (lisbonHour(now) !== 17) {
+    return { statusCode: 200, body: JSON.stringify({ skipped: 'fora das 17h em Lisboa' }) };
+  }
+  const range = reportWeekRange(now);
   const summary = [];
   try {
     await ensureSchema(pool);

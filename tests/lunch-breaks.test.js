@@ -7,7 +7,8 @@ const {
   parseReportEmails,
   resolvePortalAccess,
   parseLunchInput,
-  previousWeekRange,
+  reportWeekRange,
+  lisbonHour,
   isIsoDate,
 } = require('../netlify/lib/lunch-breaks');
 const { buildWeeklyReportEmail, lunchDelayMinutes } = require('../netlify/lib/weekly-report');
@@ -50,11 +51,20 @@ test('a confirmação exige data válida e localidade', () => {
   assert.equal(parseLunchInput({ date: '2026-11-30', locality: 'Braga', suggested_time: '25:00' }).value.suggestedTime, null);
 });
 
-test('o relatório de segunda cobre a semana anterior, de segunda a domingo', () => {
-  assert.deepEqual(previousWeekRange(new Date('2026-11-30T07:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
-  assert.deepEqual(previousWeekRange(new Date('2026-12-02T07:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
-  assert.deepEqual(previousWeekRange(new Date('2026-12-06T22:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
+test('o relatório de sexta cobre de sábado a essa sexta', () => {
+  // Sexta 4/12 às 17h: sábado 28/11 a sexta 4/12
+  assert.deepEqual(reportWeekRange(new Date('2026-12-04T17:00:00Z')), { from: '2026-11-28', to: '2026-12-04' });
+  // Noutro dia, a última semana fechada (a da sexta anterior)
+  assert.deepEqual(reportWeekRange(new Date('2026-12-07T09:00:00Z')), { from: '2026-11-28', to: '2026-12-04' });
+  assert.deepEqual(reportWeekRange(new Date('2026-12-03T09:00:00Z')), { from: '2026-11-21', to: '2026-11-27' });
   assert.equal(isIsoDate('2026-11-31'), false);
+});
+
+test('o envio acerta nas 17h de Lisboa no inverno e no verão', () => {
+  assert.equal(lisbonHour(new Date('2026-12-04T17:00:00Z')), 17); // inverno: UTC
+  assert.equal(lisbonHour(new Date('2026-12-04T16:00:00Z')), 16);
+  assert.equal(lisbonHour(new Date('2026-07-03T16:00:00Z')), 17); // verão: UTC+1
+  assert.equal(lisbonHour(new Date('2026-07-03T17:00:00Z')), 18);
 });
 
 test('diferença entre a hora sugerida e a confirmada (hora de Lisboa)', () => {

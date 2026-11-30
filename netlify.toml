@@ -23,6 +23,7 @@
 [functions."auto-checkout-cron"]
   schedule = "0 19,20 * * *"
 
-# Segunda às 07:00 UTC (07:00 no inverno, 08:00 no verão em Lisboa)
+# Sexta às 17:00 em Lisboa: corre às 16h e 17h UTC e a função só envia
+# quando em Lisboa são 17h (verão = UTC+1, inverno = UTC)
 [functions."weekly-report-cron"]
-  schedule = "0 7 * * 1"
+  schedule = "0 16,17 * * 5"
