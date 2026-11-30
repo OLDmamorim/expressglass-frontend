@@ -27,7 +27,8 @@ function fetchPowering(path) {
         res.on('data', (c) => { data += c; });
         res.on('end', () => {
           if (res.statusCode !== 200) { reject(new Error(`PoweringEG HTTP ${res.statusCode}`)); return; }
-          try { resolve(JSON.parse(data)); } catch (_e) { reject(new Error('resposta inválida')); }
+          // Uma página em vez de JSON: o PoweringEG ainda não tem esta consulta
+          try { resolve(JSON.parse(data)); } catch (_e) { reject(new Error('o PoweringEG ainda não tem esta consulta publicada')); }
         });
       }
     );
