@@ -2185,45 +2185,93 @@ body.printing-now > *:not(#print-container-temp) {
 }
 
 /* ===== Almoço da equipa entre os cards (lunch-break.js) ===== */
+/* Mesmo formato dos cards de serviço (gradiente, cantos, sombra), em tons
+   quentes e com brilho para se destacar entre eles. */
 .lunch-card {
-  display: flex; align-items: center; gap: 10px;
-  margin: 6px 0; padding: 10px 12px;
-  border-radius: 12px; border: 2px dashed #f59e0b;
-  background: #fffbeb; color: #78350f;
-  font-size: 13px; line-height: 1.3;
+  --c1: #f59e0b; --c2: #ea580c;
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  margin: 8px 0; padding: 14px 14px 12px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, var(--c1) 0%, var(--c2) 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(234,88,12,.35), 0 0 0 2px rgba(255,255,255,.55) inset;
+  font-family: 'Figtree', system-ui, sans-serif;
   user-select: none;
 }
-.lunch-card[role="button"] { cursor: pointer; }
-.lunch-card[role="button"]:hover { background: #fef3c7; }
-.lunch-card[role="button"]:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
-.lunch-card .lc-icon { font-size: 20px; flex-shrink: 0; }
-.lunch-card .lc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.lunch-card .lc-main strong { font-weight: 800; }
-.lunch-card .lc-main em { font-style: normal; font-size: 11px; opacity: .75; }
-.lunch-card .lc-loc { font-size: 12px; font-weight: 600; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lunch-card .lc-btn {
-  flex-shrink: 0; background: #f59e0b; color: #fff;
-  font-weight: 800; font-size: 12px; padding: 7px 10px; border-radius: 8px; white-space: nowrap;
+.lunch-card::before {
+  content: ''; position: absolute; top: -20px; right: -20px;
+  width: 90px; height: 90px; border-radius: 50%;
+  background: rgba(255,255,255,.12); pointer-events: none;
 }
-.lunch-card .lc-ok {
-  flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%;
-  background: #16a34a; color: #fff; font-weight: 900;
+.lunch-card::after {
+  content: '🍽️'; position: absolute; right: 10px; top: 8px;
+  font-size: 34px; opacity: .22; pointer-events: none;
+}
+.lunch-card, .lunch-card * { color: #fff; }
+.lunch-card[role="button"] { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+.lunch-card[role="button"]:hover { transform: translateY(-2px); }
+.lunch-card[role="button"]:focus-visible { outline: 3px solid #0b2d64; outline-offset: 2px; }
+
+/* Etiqueta no lugar da matrícula */
+.lunch-card .lc-tag {
+  display: inline-flex; align-items: stretch;
+  background: #fff; border: 2.5px solid #222; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35); line-height: 1;
+}
+.lunch-card .lc-tag-icon {
   display: flex; align-items: center; justify-content: center;
+  background: #c2410c; padding: 4px 6px; font-size: 13px;
 }
-.lunch-card.is-confirmed { border-style: solid; border-color: #16a34a; background: #f0fdf4; color: #14532d; }
-.lunch-card.is-confirmed[role="button"]:hover { background: #dcfce7; }
-.lunch-card.is-future { opacity: .7; }
-.lunch-card.is-missed { border-color: #fb923c; background: #fff7ed; color: #9a3412; }
-.lunch-card.is-missed .lc-btn { background: #fb923c; }
-.lunch-card.is-pending { animation: lunchPulse 2.4s ease-in-out infinite; }
-@keyframes lunchPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { box-shadow: 0 0 0 4px rgba(245,158,11,.25); } }
+.lunch-card .lc-tag-text {
+  padding: 5px 12px; color: #111 !important;
+  font-family: 'Barlow Condensed', 'Rajdhani', sans-serif;
+  font-size: 19px; font-weight: 800; letter-spacing: 3px;
+}
+.lunch-card .lc-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; position: relative; }
+.lunch-card .lc-time {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 26px; font-weight: 900; line-height: 1; letter-spacing: .5px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+.lunch-card .lc-loc { font-size: 14px; font-weight: 700; opacity: .95; }
+.lunch-card .lc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; position: relative; }
+.lunch-card .lc-state {
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px;
+  background: rgba(0,0,0,.18); padding: 3px 9px; border-radius: 999px;
+}
+.lunch-card .lc-btn {
+  background: #fff; color: #c2410c !important;
+  font-weight: 800; font-size: 13px; padding: 8px 12px; border-radius: 10px; white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+
+/* Estados */
+.lunch-card.is-pending { animation: lunchGlow 2.2s ease-in-out infinite; }
+@keyframes lunchGlow {
+  0%, 100% { box-shadow: 0 4px 14px rgba(234,88,12,.35), 0 0 0 2px rgba(255,255,255,.55) inset, 0 0 0 0 rgba(245,158,11,0); }
+  50%      { box-shadow: 0 4px 18px rgba(234,88,12,.5),  0 0 0 2px rgba(255,255,255,.55) inset, 0 0 0 6px rgba(245,158,11,.35); }
+}
+.lunch-card.is-confirmed { --c1: #d97706; --c2: #9a3412; box-shadow: 0 4px 14px rgba(154,52,18,.35), 0 0 0 2px rgba(255,255,255,.55) inset; }
+.lunch-card.is-confirmed .lc-state { background: #16a34a; }
+.lunch-card.is-confirmed .lc-tag-icon { background: #9a3412; }
+.lunch-card.is-missed { --c1: #fb923c; --c2: #b45309; }
+.lunch-card.is-missed .lc-btn { color: #b45309 !important; }
+.lunch-card.is-future { --c1: #fbbf24; --c2: #d97706; opacity: .85; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 @media (prefers-reduced-motion: reduce) { .lunch-card.is-pending { animation: none; } }
 
+/* Telemóvel: o mesmo tamanho dos cards de serviço */
+.lunch-card--mobile { border-radius: 22px; padding: 18px 16px 14px; }
+.lunch-card--mobile .lc-time { font-size: 30px; }
+
 /* Vista semanal (colunas estreitas) */
-.lunch-card--desk { padding: 6px 8px; gap: 6px; font-size: 12px; border-radius: 10px; }
-.lunch-card--desk .lc-icon { font-size: 16px; }
-.lunch-card--desk .lc-btn { font-size: 11px; padding: 5px 7px; }
-.lunch-card--desk .lc-ok { width: 20px; height: 20px; font-size: 12px; }
+.lunch-card--desk { padding: 12px 12px 10px; gap: 6px; }
+.lunch-card--desk::after { font-size: 26px; }
+.lunch-card--desk .lc-tag-text { font-size: 16px; letter-spacing: 2px; padding: 4px 8px; }
+.lunch-card--desk .lc-time { font-size: 22px; }
+.lunch-card--desk .lc-loc { font-size: 12px; }
+.lunch-card--desk .lc-foot { flex-wrap: wrap; }
+.lunch-card--desk .lc-btn { font-size: 11px; padding: 5px 8px; }
 
 @media print { .lunch-card { display: none !important; } }
 

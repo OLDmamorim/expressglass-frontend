@@ -157,30 +157,36 @@
   function cardHtml(iso, variant, record, sug) {
     const cls = `lunch-card lunch-card--${variant}`;
     const click = `onclick="event.stopPropagation();window.lunchBreak.open('${iso}')"`;
+    // Mesma estrutura dos cards de serviço: etiqueta no lugar da matrícula,
+    // hora em destaque, localidade e ação em baixo.
+    const tag = '<div class="lc-tag"><span class="lc-tag-icon">🍽️</span><span class="lc-tag-text">ALMOÇO</span></div>';
+    const loc = (name) => (name ? `<span class="lc-loc">📍 ${esc(name)}</span>` : '');
     if (record) {
       const late = dateOf(record.confirmed_at) !== iso;
       return `<div class="${cls} is-confirmed" data-lunch-date="${iso}" role="button" tabindex="0" ${click}
         title="Almoço confirmado${record.confirmed_by_name ? ' por ' + esc(record.confirmed_by_name) : ''} — tocar para corrigir">
-        <span class="lc-icon">🍽️</span>
-        <span class="lc-main"><strong>Almoço ${esc(timeOf(record.confirmed_at))}</strong>${late ? ` <em>(registado a ${esc(dm(dateOf(record.confirmed_at)))})</em>` : ''}
-          <span class="lc-loc">📍 ${esc(record.locality)}</span></span>
-        <span class="lc-ok">✓</span>
+        ${tag}
+        <div class="lc-row"><span class="lc-time">${esc(timeOf(record.confirmed_at))}</span>${loc(record.locality)}</div>
+        <div class="lc-foot"><span class="lc-state">✓ Confirmado${late ? ` a ${esc(dm(dateOf(record.confirmed_at)))}` : ''}</span></div>
       </div>`;
     }
     const today = todayISO();
-    const where = sug.locality ? `<span class="lc-loc">📍 ${esc(sug.locality)}</span>` : '';
     if (iso > today) {
       return `<div class="${cls} is-future" data-lunch-date="${iso}" title="Almoço sugerido pela timeline">
-        <span class="lc-icon">🍽️</span>
-        <span class="lc-main"><strong>Almoço ~${esc(sug.time)}</strong>${where}</span>
+        ${tag}
+        <div class="lc-row"><span class="lc-time">~${esc(sug.time)}</span>${loc(sug.locality)}</div>
+        <div class="lc-foot"><span class="lc-state">Previsto</span></div>
       </div>`;
     }
     const allowed = canConfirm(iso);
-    const label = iso === today ? 'Confirmar almoço' : 'Registar almoço';
-    return `<div class="${cls} ${iso === today ? 'is-pending' : 'is-missed'}" data-lunch-date="${iso}" ${allowed ? `role="button" tabindex="0" ${click}` : ''}>
-      <span class="lc-icon">🍽️</span>
-      <span class="lc-main"><strong>${iso === today ? 'Almoço sugerido' : 'Almoço não confirmado'} ~${esc(sug.time)}</strong>${where}</span>
-      ${allowed ? `<span class="lc-btn">${label}</span>` : ''}
+    const isToday = iso === today;
+    return `<div class="${cls} ${isToday ? 'is-pending' : 'is-missed'}" data-lunch-date="${iso}" ${allowed ? `role="button" tabindex="0" ${click}` : ''}>
+      ${tag}
+      <div class="lc-row"><span class="lc-time">~${esc(sug.time)}</span>${loc(sug.locality)}</div>
+      <div class="lc-foot">
+        <span class="lc-state">${isToday ? 'Sugerido' : 'Não confirmado'}</span>
+        ${allowed ? `<span class="lc-btn">${isToday ? 'Confirmar almoço' : 'Registar'}</span>` : ''}
+      </div>
     </div>`;
   }
 
