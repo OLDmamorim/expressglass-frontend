@@ -586,7 +586,7 @@ function renderUsers() {
   const tbody = document.getElementById('usersTableBody');
   
   if (users.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="loading">Nenhum utilizador criado</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="loading">Nenhum utilizador criado</td></tr>';
     return;
   }
 
@@ -605,7 +605,10 @@ function renderUsers() {
         : '<span class="access-state">Conta ativa</span><small>Username e password</small>';
     return `
     <tr>
-      <td class="user-identity"><strong>${escapeUserHtml(user.username)}</strong>${user.email ? `<small>${escapeUserHtml(user.email)}</small>` : ''}</td>
+      <td class="user-identity"><strong>${escapeUserHtml(user.username)}</strong></td>
+      <td class="user-email-cell">${user.email
+        ? `<a href="mailto:${escapeUserHtml(user.email)}" style="color:#0b2d64;text-decoration:none;">${escapeUserHtml(user.email)}</a>`
+        : '<span style="color:#94a3b8;">sem email</span>'}</td>
       <td>${access}</td>
       <td>${escapeUserHtml(user.portalName || '-')}</td>
       <td><span class="badge ${escapeUserHtml(user.role)}">${user.role === 'admin' ? 'Admin' : user.role === 'coordenador' ? 'Coordenador' : user.role === 'comercial' ? 'Comercial' : 'Técnico'}</span></td>
