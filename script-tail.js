@@ -355,7 +355,10 @@ async function renderMobileDay(){
     }
   }
 
-  const allServices = items.map(buildMobileCard).join('');
+  // Almoço sugerido/confirmado entre os serviços (lunch-break.js)
+  const allServices = window.lunchBreak
+    ? window.lunchBreak.mergeCards(iso, items, buildMobileCard, 'mobile')
+    : items.map(buildMobileCard).join('');
 
   // Botão Rota — só se houver serviços com morada
   const temMoradas = items.some(a => !!a.address);

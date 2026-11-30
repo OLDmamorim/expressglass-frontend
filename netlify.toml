@@ -22,3 +22,7 @@
 
 [functions."auto-checkout-cron"]
   schedule = "0 19,20 * * *"
+
+# Segunda às 07:00 UTC (07:00 no inverno, 08:00 no verão em Lisboa)
+[functions."weekly-report-cron"]
+  schedule = "0 7 * * 1"

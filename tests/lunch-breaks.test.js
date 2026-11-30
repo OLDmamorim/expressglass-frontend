@@ -1,0 +1,92 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  normalizeLocality,
+  parseReportEmails,
+  resolvePortalAccess,
+  parseLunchInput,
+  previousWeekRange,
+  isIsoDate,
+} = require('../netlify/lib/lunch-breaks');
+const { buildWeeklyReportEmail, lunchDelayMinutes } = require('../netlify/lib/weekly-report');
+
+test('a localidade do almoço fica arrumada', () => {
+  assert.equal(normalizeLocality('  vila   verde '), 'Vila Verde');
+  assert.equal(normalizeLocality('PÓVOA DE VARZIM'), 'Póvoa de Varzim');
+  assert.equal(normalizeLocality('vila nova de famalicão'), 'Vila Nova de Famalicão');
+  assert.equal(normalizeLocality('   '), '');
+});
+
+test('os emails do relatório aceitam vírgulas, ponto e vírgula e linhas', () => {
+  const r = parseReportEmails('A@expressglass.pt; b@expressglass.pt\nb@expressglass.pt, errado');
+  assert.deepEqual(r.emails, ['a@expressglass.pt', 'b@expressglass.pt']);
+  assert.deepEqual(r.invalid, ['errado']);
+  assert.deepEqual(parseReportEmails('').emails, []);
+  assert.deepEqual(parseReportEmails(['x@y.pt']).emails, ['x@y.pt']);
+});
+
+test('quem pode ver e confirmar almoços de cada portal', () => {
+  assert.equal(resolvePortalAccess({ role: 'user', portalId: 3 }, null).portalId, 3);
+  assert.equal(resolvePortalAccess({ role: 'user', portalId: 3 }, 4).status, 403);
+  assert.equal(resolvePortalAccess({ role: 'admin' }, 7).portalId, 7);
+  assert.equal(resolvePortalAccess({ role: 'admin' }, null).status, 400);
+  const coord = { role: 'coordenador', portalIds: [1, 2], consultablePortalIds: [9] };
+  assert.equal(resolvePortalAccess(coord, 2, { write: true }).portalId, 2);
+  assert.equal(resolvePortalAccess(coord, 9).portalId, 9);
+  assert.equal(resolvePortalAccess(coord, 9, { write: true }).status, 403);
+  assert.equal(resolvePortalAccess(coord, 5).status, 403);
+  assert.equal(resolvePortalAccess({ role: 'comercial', portalIds: [1] }, 1, { write: true }).status, 403);
+});
+
+test('a confirmação exige data válida e localidade', () => {
+  assert.equal(parseLunchInput({ date: '2026-02-30', locality: 'Braga' }).error, 'Data inválida');
+  assert.match(parseLunchInput({ date: '2026-11-30', locality: ' ' }).error, /localidade/);
+  const ok = parseLunchInput({ date: '2026-11-30', locality: 'braga', suggested_time: '12:45', suggested_locality: 'braga', after_appointment_id: 812 });
+  assert.deepEqual(ok.value, {
+    date: '2026-11-30', locality: 'Braga', suggestedTime: '12:45', suggestedLocality: 'Braga', afterAppointmentId: '812',
+  });
+  assert.equal(parseLunchInput({ date: '2026-11-30', locality: 'Braga', suggested_time: '25:00' }).value.suggestedTime, null);
+});
+
+test('o relatório de segunda cobre a semana anterior, de segunda a domingo', () => {
+  assert.deepEqual(previousWeekRange(new Date('2026-11-30T07:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
+  assert.deepEqual(previousWeekRange(new Date('2026-12-02T07:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
+  assert.deepEqual(previousWeekRange(new Date('2026-12-06T22:00:00Z')), { from: '2026-11-23', to: '2026-11-29' });
+  assert.equal(isIsoDate('2026-11-31'), false);
+});
+
+test('diferença entre a hora sugerida e a confirmada (hora de Lisboa)', () => {
+  assert.equal(lunchDelayMinutes('12:45', '2026-11-24T13:05:00Z'), 20); // inverno: UTC = Lisboa
+  assert.equal(lunchDelayMinutes('13:00', '2026-07-14T11:50:00Z'), -10); // verão: UTC+1
+  assert.equal(lunchDelayMinutes(null, '2026-07-14T11:50:00Z'), null);
+});
+
+test('o email semanal junta atividade e almoços e escapa o texto', () => {
+  const email = buildWeeklyReportEmail({
+    portal: { name: 'SM <Braga>' },
+    range: { from: '2026-11-23', to: '2026-11-29' },
+    totals: { agendados: '10', realizados: '8', nao_realizados: '1', km: '312.4' },
+    byDay: [
+      { date: '2026-11-24', total: '5', realizados: '4', nao_realizados: '1', km: '150' },
+      { date: '2026-11-25', total: '5', realizados: '4', nao_realizados: '0', km: '160' },
+    ],
+    checkins: [{ date: '2026-11-24', checkin_at: '2026-11-24T08:55:00Z', checkout_at: '2026-11-24T18:10:00Z' }],
+    byLocality: [{ locality: 'Braga', total: '6', realizados: '5' }],
+    byMotivo: [{ motivo: 'Cliente ausente', total: '1' }],
+    lunches: [{
+      date: '2026-11-24', suggested_time: '12:45', suggested_locality: 'Braga', locality: 'Vila Verde',
+      confirmed_at: '2026-11-24T13:05:00Z', confirmed_by_name: 'equipa1',
+    }],
+  });
+  assert.equal(email.subject, 'Relatório semanal — SM <Braga> (23/11 a 29/11)');
+  assert.match(email.html, /SM &lt;Braga&gt;/);
+  assert.match(email.html, /80%/);
+  assert.match(email.html, /Vila Verde/);
+  assert.match(email.html, /sugerido Braga/);
+  assert.match(email.html, /\+20 min/);
+  assert.match(email.html, /Sem confirmação: Quarta 25\/11/);
+  assert.match(email.html, /9h15/);
+  assert.match(email.text, /Terça 24\/11: 13:05 em Vila Verde/);
+});

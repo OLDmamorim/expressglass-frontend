@@ -3468,7 +3468,10 @@ function renderSchedule(){
       if (!canSeeUnconfirmed && !_isRecalibraPortal) {
         items = items.filter(a => !!a.locality);
       }
-      const blocks = items.map(buildDesktopCard).join('');
+      // Almoço sugerido/confirmado entre os serviços (lunch-break.js)
+      const blocks = window.lunchBreak
+        ? window.lunchBreak.mergeCards(iso, items, buildDesktopCard, 'desk')
+        : items.map(buildDesktopCard).join('');
       return `<div class="drop-zone" data-drop-bucket="${iso}">${blocks}</div>`;
     };
 

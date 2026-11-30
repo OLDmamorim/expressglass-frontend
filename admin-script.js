@@ -344,9 +344,55 @@ document.getElementById('addPortalBtn').addEventListener('click', () => {
   populateNmdosSelect();
   populatePoweringLojaSelect(null);
   togglePortalTypeFields();
+  document.getElementById('portalReportEmails').value = '';
+  document.getElementById('reportEmailsActions').style.display = 'none';
 
   openModal('portalModal');
 });
+
+// ===== Relatório semanal (atividade + almoços) =====
+async function previewWeeklyReport() {
+  if (!editingPortalId) return;
+  try {
+    const res = await authClient.authenticatedFetch(`/.netlify/functions/weekly-report?portal_id=${editingPortalId}`);
+    const data = await res.json();
+    if (!data.success) { showToast(data.error || 'Erro ao gerar o relatório', 'error'); return; }
+    const win = window.open('', '_blank');
+    if (!win) { showToast('O browser bloqueou a janela de pré-visualização', 'error'); return; }
+    win.document.open();
+    win.document.write(data.html);
+    win.document.close();
+  } catch (error) {
+    console.error('Erro na pré-visualização:', error);
+    showToast('Erro ao gerar o relatório', 'error');
+  }
+}
+
+async function sendWeeklyReportNow() {
+  if (!editingPortalId) return;
+  const typed = document.getElementById('portalReportEmails').value.trim();
+  const portal = portals.find(p => p.id === editingPortalId);
+  const saved = (portal?.report_emails || []).join(', ');
+  if (typed !== saved) {
+    showToast('Guarde primeiro o portal com os emails novos', 'error');
+    return;
+  }
+  if (!saved) { showToast('Indique pelo menos um email', 'error'); return; }
+  if (!confirm(`Enviar já o relatório da semana passada para:\n${saved}?`)) return;
+  try {
+    const res = await authClient.authenticatedFetch('/.netlify/functions/weekly-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ portal_id: editingPortalId })
+    });
+    const data = await res.json();
+    if (data.success) showToast(`Relatório enviado para ${data.recipients.join(', ')}`, 'success');
+    else showToast(data.error || 'Não foi possível enviar', 'error');
+  } catch (error) {
+    console.error('Erro ao enviar relatório:', error);
+    showToast('Não foi possível enviar', 'error');
+  }
+}
 
 function editPortal(id) {
   const portal = portals.find(p => p.id === id);
@@ -363,6 +409,8 @@ function editPortal(id) {
   document.getElementById('portalNmdos').value = portal.nmdos_code || '';
   populatePoweringLojaSelect(portal.powering_loja_id || null);
   togglePortalTypeFields();
+  document.getElementById('portalReportEmails').value = (portal.report_emails || []).join(', ');
+  document.getElementById('reportEmailsActions').style.display = 'flex';
 
   openModal('portalModal');
 }
@@ -409,7 +457,8 @@ document.getElementById('portalForm').addEventListener('submit', async (e) => {
     nmdos_code: document.getElementById('portalNmdos').value || null,
     powering_loja_id: document.getElementById('portalPoweringLoja')?.value || null,
     portal_type: portalType,
-    vehicle_plate: document.getElementById('portalVehiclePlate').value.trim().toUpperCase() || null
+    vehicle_plate: document.getElementById('portalVehiclePlate').value.trim().toUpperCase() || null,
+    report_emails: document.getElementById('portalReportEmails').value
   };
   
   try {

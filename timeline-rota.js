@@ -222,6 +222,17 @@
     }
 
     const events = calcularTimeline(items);
+    // Almoço já confirmado pela equipa (lunch-break.js): mostrar hora e sítio reais
+    const lunchRec = window.lunchBreak?.getRecord?.(date);
+    if (lunchRec) {
+      events.forEach(ev => {
+        if (ev.type !== 'almoco') return;
+        const hora = new Date(lunchRec.confirmed_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+        const loc = String(lunchRec.locality || '').replace(/[<>&"]/g, '');
+        ev.label = 'Almoço ✓';
+        ev.sublabel = `Confirmado às ${hora} · ${loc}`;
+      });
+    }
     const now = nowMinutes();
     const tlStart = events[0].time;
     const tlEnd = events[events.length - 1].time;

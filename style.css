@@ -2183,3 +2183,96 @@ body.printing-now > *:not(#print-container-temp) {
   .pb-check-banner .pbc-cracks,
   .pb-check-banner .pbc-impact { animation: none; }
 }
+
+/* ===== Almoço da equipa entre os cards (lunch-break.js) ===== */
+.lunch-card {
+  display: flex; align-items: center; gap: 10px;
+  margin: 6px 0; padding: 10px 12px;
+  border-radius: 12px; border: 2px dashed #f59e0b;
+  background: #fffbeb; color: #78350f;
+  font-size: 13px; line-height: 1.3;
+  user-select: none;
+}
+.lunch-card[role="button"] { cursor: pointer; }
+.lunch-card[role="button"]:hover { background: #fef3c7; }
+.lunch-card[role="button"]:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.lunch-card .lc-icon { font-size: 20px; flex-shrink: 0; }
+.lunch-card .lc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lunch-card .lc-main strong { font-weight: 800; }
+.lunch-card .lc-main em { font-style: normal; font-size: 11px; opacity: .75; }
+.lunch-card .lc-loc { font-size: 12px; font-weight: 600; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lunch-card .lc-btn {
+  flex-shrink: 0; background: #f59e0b; color: #fff;
+  font-weight: 800; font-size: 12px; padding: 7px 10px; border-radius: 8px; white-space: nowrap;
+}
+.lunch-card .lc-ok {
+  flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: #16a34a; color: #fff; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.lunch-card.is-confirmed { border-style: solid; border-color: #16a34a; background: #f0fdf4; color: #14532d; }
+.lunch-card.is-confirmed[role="button"]:hover { background: #dcfce7; }
+.lunch-card.is-future { opacity: .7; }
+.lunch-card.is-missed { border-color: #fb923c; background: #fff7ed; color: #9a3412; }
+.lunch-card.is-missed .lc-btn { background: #fb923c; }
+.lunch-card.is-pending { animation: lunchPulse 2.4s ease-in-out infinite; }
+@keyframes lunchPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { box-shadow: 0 0 0 4px rgba(245,158,11,.25); } }
+@media (prefers-reduced-motion: reduce) { .lunch-card.is-pending { animation: none; } }
+
+/* Vista semanal (colunas estreitas) */
+.lunch-card--desk { padding: 6px 8px; gap: 6px; font-size: 12px; border-radius: 10px; }
+.lunch-card--desk .lc-icon { font-size: 16px; }
+.lunch-card--desk .lc-btn { font-size: 11px; padding: 5px 7px; }
+.lunch-card--desk .lc-ok { width: 20px; height: 20px; font-size: 12px; }
+
+@media print { .lunch-card { display: none !important; } }
+
+/* Janela de confirmação e relatório */
+.lunch-modal {
+  position: fixed; inset: 0; z-index: 10050;
+  background: rgba(15,23,42,.55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.lunch-modal__box {
+  width: 100%; max-width: 420px; max-height: 90vh; overflow: auto; box-sizing: border-box;
+  background: #fff; color: #0f172a; border-radius: 16px; padding: 18px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.3);
+  font-family: inherit;
+}
+.lunch-modal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+.lunch-modal__x { background: #f1f5f9; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 20px; cursor: pointer; color: #475569; }
+.lunch-modal__when { margin: 0 0 14px; font-size: 13px; color: #475569; }
+.lunch-modal__label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.lunch-ac { position: relative; }
+.lunch-ac input {
+  width: 100%; box-sizing: border-box; padding: 12px; font-size: 16px;
+  border: 2px solid #cbd5e1; border-radius: 10px; font-family: inherit;
+}
+.lunch-ac input:focus { outline: none; border-color: #f59e0b; }
+.lunch-ac__list {
+  list-style: none; margin: 4px 0 0; padding: 4px; background: #fff;
+  border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.15);
+  max-height: 240px; overflow: auto;
+}
+.lunch-ac__list li { padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+.lunch-ac__list li:hover, .lunch-ac__list li.is-active { background: #fef3c7; }
+.lunch-modal__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.lunch-btn { border: none; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit; }
+.lunch-btn:disabled { opacity: .6; cursor: default; }
+.lunch-btn--primary { background: #f59e0b; color: #fff; }
+.lunch-btn--ghost { background: #f1f5f9; color: #334155; }
+
+.lunch-modal__box.lunch-report { max-width: 860px; }
+.lunch-report__filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+.lunch-report__filters input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; }
+.lunch-report__summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.lr-chip { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: #334155; }
+.lunch-report__body { overflow-x: auto; }
+.lunch-report__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lunch-report__table th { text-align: left; padding: 8px; border-bottom: 2px solid #e2e8f0; color: #475569; font-size: 12px; white-space: nowrap; }
+.lunch-report__table td { padding: 8px; border-bottom: 1px solid #f1f5f9; }
+.lunch-report__table tr.is-missing td { color: #9a3412; background: #fff7ed; }
+.lunch-report__table em { font-style: normal; color: #b45309; font-size: 11px; }
+.lunch-report__table small { color: #64748b; }
+.lr-miss { font-weight: 700; }
+.lunch-report__empty { color: #64748b; text-align: center; padding: 24px; }

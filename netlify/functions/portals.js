@@ -8,6 +8,17 @@ const pool = new Pool({
 });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const { ensureSchema, parseReportEmails } = require('../lib/lunch-breaks');
+
+// Emails que recebem o relatório semanal. Só mexe quando o pedido os traz.
+async function saveReportEmails(portalId, value) {
+  if (value === undefined) return { ok: true };
+  const { emails, invalid } = parseReportEmails(value);
+  if (invalid.length) return { ok: false, error: `Email inválido: ${invalid.join(', ')}` };
+  await ensureSchema(pool);
+  await pool.query('UPDATE portals SET report_emails = $1 WHERE id = $2', [emails, portalId]);
+  return { ok: true, emails };
+}
 
 // Verificar se o utilizador é admin
 function verifyAdmin(event) {
@@ -47,9 +58,11 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'GET') {
       // Ensure vehicle_plate column exists
       await pool.query(`ALTER TABLE portals ADD COLUMN IF NOT EXISTS vehicle_plate VARCHAR(20)`);
+      await ensureSchema(pool);
       const query = `
         SELECT id, name, departure_address, localities, nmdos_code, portal_type,
                powering_loja_id, powering_eg_loja_id, vehicle_plate,
+               COALESCE(report_emails, '{}') AS report_emails,
                last_import_at, created_at, updated_at,
                (SELECT COUNT(*) FROM users WHERE portal_id = portals.id) as user_count,
                (SELECT COUNT(*) FROM appointments
@@ -129,7 +142,17 @@ exports.handler = async (event) => {
         new Date().toISOString()
       ];
 
+      if (data.report_emails !== undefined && parseReportEmails(data.report_emails).invalid.length) {
+        return {
+          statusCode: 400,
+          headers,
+          body: JSON.stringify({ success: false, error: `Email inválido: ${parseReportEmails(data.report_emails).invalid.join(', ')}` })
+        };
+      }
+
       const { rows } = await pool.query(query, values);
+      const saved = await saveReportEmails(rows[0].id, data.report_emails);
+      if (saved.emails) rows[0].report_emails = saved.emails;
 
       console.log(`✅ Portal criado: ${data.name} (powering_loja_id=${poweringId})`);
 
@@ -185,6 +208,17 @@ exports.handler = async (event) => {
         RETURNING *
       `;
 
+      if (data.report_emails !== undefined) {
+        const invalid = parseReportEmails(data.report_emails).invalid;
+        if (invalid.length) {
+          return {
+            statusCode: 400,
+            headers,
+            body: JSON.stringify({ success: false, error: `Email inválido: ${invalid.join(', ')}` })
+          };
+        }
+      }
+
       const vp = (data.vehicle_plate || '').trim().toUpperCase().replace(/\s/g, '') || null;
       const values = [
         data.name?.trim(),
@@ -211,6 +245,9 @@ exports.handler = async (event) => {
           })
         };
       }
+
+      const saved = await saveReportEmails(rows[0].id, data.report_emails);
+      if (saved.emails) rows[0].report_emails = saved.emails;
 
       console.log(`✅ Portal atualizado: ${data.name} (powering_loja_id=${poweringId})`);
 
