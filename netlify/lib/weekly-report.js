@@ -6,7 +6,9 @@
 // weekly-report.js permite ao admin pré-visualizar e enviar à mão.
 
 const { sendTransactionalEmail } = require('./email-service');
-const { ensureSchema, lisbonTime, lisbonDate, LUNCH_CONTEXT_SQL, lunchLocalityCheck } = require('./lunch-breaks');
+const {
+  ensureSchema, lisbonTime, lisbonDate, LUNCH_CONTEXT_SQL, lunchLocalityCheck, LUNCH_START, formatLunchDiff,
+} = require('./lunch-breaks');
 
 const LOG_SQL = `
   CREATE TABLE IF NOT EXISTS weekly_report_log (
@@ -175,7 +177,8 @@ function buildWeeklyReportEmail(data) {
 
   const checkinByDate = new Map(checkins.map((c) => [c.date, c]));
   const lunchByDate = new Map(lunches.map((l) => [l.date, l]));
-  const workDays = byDay.map((d) => d.date);
+  // Dias com serviços desde que os almoços começaram a ser confirmados
+  const workDays = byDay.map((d) => d.date).filter((d) => d >= LUNCH_START);
 
   const dayRows = byDay.map((d) => {
     const c = checkinByDate.get(d.date);
@@ -188,7 +191,8 @@ function buildWeeklyReportEmail(data) {
       esc(Math.round(Number(d.km) || 0)),
       c ? `${esc(lisbonTime(c.checkin_at) || '—')} – ${esc(lisbonTime(c.checkout_at) || '—')}` : '—',
       c ? esc(fmtHours(hoursBetween(c.checkin_at, c.checkout_at))) : '—',
-      l ? `${esc(lisbonTime(l.confirmed_at))} · ${esc(l.locality)}` : '<span style="color:#b45309;">não confirmado</span>',
+      l ? `${esc(lisbonTime(l.confirmed_at))} · ${esc(l.locality)}`
+        : d.date < LUNCH_START ? '—' : '<span style="color:#b45309;">não confirmado</span>',
     ];
   });
 
@@ -205,7 +209,7 @@ function buildWeeklyReportEmail(data) {
       sameDay
         ? esc(lisbonTime(l.confirmed_at))
         : `<span style="color:#b45309;">${esc(lisbonTime(l.confirmed_at))} (a ${esc(dm(lisbonDate(l.confirmed_at)))})</span>`,
-      delay == null || !sameDay ? '—' : esc(`${delay > 0 ? '+' : ''}${delay} min`),
+      delay == null || !sameDay ? '—' : esc(formatLunchDiff(delay)),
       `<span style="color:#64748b;">${esc(l.before_locality || '—')}</span>`,
       check === 'diferente'
         ? `${mark}<span style="color:#b45309;font-weight:700;">${esc(l.locality)}</span>`

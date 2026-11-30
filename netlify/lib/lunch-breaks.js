@@ -63,6 +63,21 @@ function lunchLocalityCheck(locality, before, after) {
   return sameLocality(locality, before) || sameLocality(locality, after) ? 'ok' : 'diferente';
 }
 
+// Primeiro dia em que as equipas confirmam almoços: os dias antes não contam
+// como "não confirmado".
+const LUNCH_START = '2026-11-30';
+
+// Diferença entre a hora sugerida e a confirmada: "+12 min", "+3h24", "−1h".
+function formatLunchDiff(min) {
+  if (min == null || !Number.isFinite(min)) return '—';
+  const sign = min > 0 ? '+' : min < 0 ? '−' : '';
+  const abs = Math.abs(Math.round(min));
+  if (abs < 60) return `${sign}${abs} min`;
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `${sign}${h}h${m ? String(m).padStart(2, '0') : ''}`;
+}
+
 let schemaReady = null;
 function ensureSchema(pool) {
   if (!schemaReady) {
@@ -209,6 +224,8 @@ module.exports = {
   SCHEMA_SQL,
   LUNCH_CONTEXT_SQL,
   lunchLocalityCheck,
+  LUNCH_START,
+  formatLunchDiff,
   ensureSchema,
   isIsoDate,
   normalizeLocality,

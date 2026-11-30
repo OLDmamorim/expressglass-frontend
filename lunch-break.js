@@ -407,6 +407,19 @@
   const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   let reportRows = [];
 
+  // Primeiro dia com confirmação de almoços (igual a LUNCH_START no servidor)
+  const LUNCH_START = '2026-11-30';
+
+  // "+12 min", "+3h24", "−1h" (igual a formatLunchDiff no servidor)
+  function fmtDiff(min) {
+    if (min == null || !Number.isFinite(min)) return '—';
+    const sign = min > 0 ? '+' : min < 0 ? '−' : '';
+    const abs = Math.abs(Math.round(min));
+    if (abs < 60) return `${sign}${abs} min`;
+    const m = abs % 60;
+    return `${sign}${Math.floor(abs / 60)}h${m ? String(m).padStart(2, '0') : ''}`;
+  }
+
   // O mesmo critério do relatório por email (lib/lunch-breaks.js)
   function localityCheck(locality, before, after) {
     if (!before && !after) return null;
@@ -462,7 +475,10 @@
       const data = await api(`?portal_id=${portalId()}&date_from=${from}&date_to=${to}&with_days=1`);
       const lunches = new Map((data.data || []).map((r) => [r.date, r]));
       const days = new Map((data.serviceDays || []).map((d) => [d.date, d.services]));
-      const dates = [...new Set([...lunches.keys(), ...days.keys()])].filter((d) => d <= todayISO()).sort().reverse();
+      // Só desde o dia em que os almoços começaram a ser confirmados
+      const dates = [...new Set([...lunches.keys(), ...days.keys()])]
+        .filter((d) => d <= todayISO() && (d >= LUNCH_START || lunches.has(d)))
+        .sort().reverse();
       reportRows = dates.map((date) => {
         const r = lunches.get(date);
         const confirmedTime = r ? timeOf(r.confirmed_at) : '';
@@ -508,7 +524,7 @@
           <td>${r.services || '—'}</td>
           <td>${esc(r.suggested || '—')}</td>
           <td>${r.ok ? esc(r.confirmed) + (r.late ? ' <em>(tardio)</em>' : '') : '<span class="lr-miss">não confirmado</span>'}</td>
-          <td>${r.diff == null ? '—' : (r.diff > 0 ? '+' : '') + r.diff + ' min'}</td>
+          <td>${fmtDiff(r.diff)}</td>
           <td class="lr-ctx">${r.ok ? esc(r.before || '—') : '—'}</td>
           <td>${r.ok ? `<span class="lr-loc lr-loc--${r.check || 'na'}" title="${r.check === 'ok' ? 'Bate com a localidade de um dos serviços à volta do almoço' : r.check === 'diferente' ? 'Não é a localidade do serviço antes nem do serviço depois' : 'Sem serviços à volta para comparar'}">${r.check === 'ok' ? '✓' : r.check === 'diferente' ? '⚠️' : ''} ${esc(r.locality)}</span>` : '—'}</td>
           <td class="lr-ctx">${r.ok ? esc(r.after || '—') : '—'}</td>

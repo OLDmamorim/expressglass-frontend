@@ -10,6 +10,7 @@ const {
   reportWeekRange,
   lisbonHour,
   lunchLocalityCheck,
+  formatLunchDiff,
   isIsoDate,
 } = require('../netlify/lib/lunch-breaks');
 const { buildWeeklyReportEmail, lunchDelayMinutes } = require('../netlify/lib/weekly-report');
@@ -109,7 +110,37 @@ test('o email semanal junta atividade e almoços e escapa o texto', () => {
   assert.match(email.html, /⚠️<\/span> <span[^>]*>Vila Verde/);
   assert.match(email.html, /Local bate com a rota em 0 de 1/);
   assert.match(email.html, /\+20 min/);
-  assert.match(email.html, /Sem confirmação: Quarta 25\/11/);
+  // Antes de os almoços começarem (30/11) os dias não aparecem como "não confirmado"
+  assert.doesNotMatch(email.html, /Sem confirmação/);
+  assert.doesNotMatch(email.html, /não confirmado/);
   assert.match(email.html, /9h15/);
   assert.match(email.text, /Terça 24\/11: 13:05 em Vila Verde/);
+});
+
+test('a diferença da hora do almoço passa a horas a partir de 60 min', () => {
+  assert.equal(formatLunchDiff(20), '+20 min');
+  assert.equal(formatLunchDiff(-15), '−15 min');
+  assert.equal(formatLunchDiff(204), '+3h24');
+  assert.equal(formatLunchDiff(60), '+1h');
+  assert.equal(formatLunchDiff(-125), '−2h05');
+  assert.equal(formatLunchDiff(0), '0 min');
+  assert.equal(formatLunchDiff(null), '—');
+});
+
+test('depois de 30/11, os dias com serviços sem almoço contam como não confirmados', () => {
+  const email = buildWeeklyReportEmail({
+    portal: { name: 'Braga SM' },
+    range: { from: '2026-11-28', to: '2026-12-04' },
+    totals: {},
+    byDay: [
+      { date: '2026-11-28', total: '2', realizados: '2', nao_realizados: '0', km: '10' },
+      { date: '2026-11-30', total: '5', realizados: '5', nao_realizados: '0', km: '90' },
+      { date: '2026-12-01', total: '4', realizados: '4', nao_realizados: '0', km: '80' },
+    ],
+    checkins: [], byLocality: [], byMotivo: [],
+    lunches: [{ date: '2026-11-30', suggested_time: '12:36', locality: 'Braga', confirmed_at: '2026-11-30T16:00:00Z' }],
+  });
+  assert.match(email.html, /1 confirmado\(s\) em 2 dia\(s\) com serviços/);
+  assert.match(email.html, /Sem confirmação: Terça 01\/12\./);
+  assert.match(email.html, /\+3h24/);
 });
