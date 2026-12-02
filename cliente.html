@@ -202,6 +202,29 @@
     .cal-legend .lg-ne { background: #fde047; border-left: 3px solid #d97706; }
     @media (max-width: 720px) { .cal-legend { width: 100%; order: 5; } }
 
+    /* Botão e lista "Faltam N.E." */
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-none { background: #facc15; border: 0; color: #713f12; font-weight: 700; font-size: .84rem; padding: 10px 16px; border-radius: var(--radius); cursor: pointer; white-space: nowrap; box-shadow: 0 4px 12px rgba(250,204,21,.35); animation: noNeBtn 2.4s ease-in-out infinite; }
+    .btn-none b { background: #713f12; color: #fef9c3; border-radius: 999px; padding: 1px 8px; margin-left: 4px; font-size: .78rem; }
+    .btn-none:hover { background: #fde047; animation-play-state: paused; }
+    .btn-none.zero { background: rgba(255,255,255,.15); color: #fff; box-shadow: none; animation: none; }
+    .btn-none.zero b { background: rgba(255,255,255,.25); color: #fff; }
+    @keyframes noNeBtn { 50% { box-shadow: 0 0 0 5px rgba(250,204,21,.25); } }
+    @media (prefers-reduced-motion: reduce) { .btn-none { animation: none; } }
+    .modal.modal-wide { max-width: 780px; }
+    .nn-head { background: #facc15; color: #713f12; border-bottom-color: #d97706; }
+    .nn-head .modal-close { color: #713f12; }
+    .nn-title { flex: 1; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 1.02rem; }
+    .nn-excel { padding: 7px 12px; box-shadow: none; }
+    .nn-excel:disabled { opacity: .5; }
+    .nn-summary { padding: 12px 18px; font-size: .88rem; color: var(--text-s); background: #fffbeb; border-bottom: 1px solid #fde68a; }
+    .nn-scroll { max-height: 60vh; overflow-y: auto; }
+    .nn-table thead th { position: sticky; top: 0; z-index: 1; }
+    .nn-days { display: inline-block; font-weight: 700; font-size: .78rem; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+    .nn-days.warn { background: #fef3c7; color: #b45309; }
+    .nn-days.late { background: #fee2e2; color: #b91c1c; }
+    @media (max-width: 720px) { .hero-actions { width: 100%; } .hero-actions button, .hero-actions .btn-excel { flex: 1; width: auto; } }
+
     table.pend th { background: #f4f7fb; color: #51607a; border-bottom: 1px solid #e3e9f2; }
     table.pend tbody tr:nth-child(even) { background: #fafbfd; }
     table.pend tbody tr:hover { background: #eef4ff; }
@@ -279,7 +302,10 @@
         <h1>Serviços Mycar Center</h1>
         <span class="live ok" id="liveStatus"><i></i>A carregar…</span>
       </div>
-      <button type="button" class="btn-excel" id="btnExcel" onclick="downloadExcel()">⬇️ Descarregar Excel</button>
+      <div class="hero-actions">
+        <button type="button" class="btn-none" id="btnNoNe" onclick="openNoNe()">⚠️ Faltam N.E. <b id="noNeCount">0</b></button>
+        <button type="button" class="btn-excel" id="btnExcel" onclick="downloadExcel()">⬇️ Descarregar Excel</button>
+      </div>
     </div>
     <div class="kpis" id="chips"></div>
     <div class="toolbar">
@@ -311,6 +337,17 @@
       <div id="pendBody"></div>
     </section>
   </main>
+
+  <div class="overlay" id="noNe" onclick="if (event.target === this) closeNoNe()">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="noNeTitle">
+      <div class="modal-head nn-head">
+        <span class="nn-title" id="noNeTitle">⚠️ Realizados sem N.E.</span>
+        <button type="button" class="btn-excel nn-excel" id="btnNoNeExcel" onclick="downloadNoNeExcel()">⬇️ Excel</button>
+        <button class="modal-close" type="button" onclick="closeNoNe()" aria-label="Fechar">×</button>
+      </div>
+      <div id="noNeBody"></div>
+    </div>
+  </div>
 
   <div class="overlay" id="detail" onclick="if (event.target === this) closeDetail()">
     <div class="modal" role="dialog" aria-modal="true">
@@ -344,6 +381,9 @@ function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function fmtDate(iso) { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; }
 function fmtShort(iso) { if (!iso) return ''; const [, m, d] = iso.split('-'); return `${d}/${m}`; }
 function fmtEuro(v) { return v == null ? '—' : v.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' }); }
+// N.E. escrita, ou dada verbalmente (marcado pelo técnico no mural)
+function hasNe(s) { return !!String(s.ne || '').trim() || !!s.ne_verbal; }
+function neText(s) { return s.ne || (s.ne_verbal ? 'Dada verbalmente' : ''); }
 function weekday(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit' }); }
 
 function showMsg(id, text, kind) {
@@ -527,6 +567,10 @@ function renderChips() {
   const enc = pendentes.filter(s => s.estado === 'encomendado').length;
   const thisMonth = isoOf(new Date()).slice(0, 7);
   const doneMonth = realizados.filter(s => (s.realizado_em || '').startsWith(thisMonth)).length;
+  const noNe = missingNe().length;
+  document.getElementById('noNeCount').textContent = noNe;
+  document.getElementById('btnNoNe').classList.toggle('zero', !noNe);
+  if (document.getElementById('noNe').classList.contains('show')) renderNoNe();
   document.getElementById('chips').innerHTML = `
     <div class="kpi kpi-pend"><span class="kpi-ico">⏳</span><div><b>${pendentes.length}</b><small>Pendentes</small></div></div>
     <div class="kpi kpi-enc"><span class="kpi-ico">📦</span><div><b>${enc}</b><small>Vidro encomendado</small></div></div>
@@ -596,6 +640,19 @@ function excelDate(iso) {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
+function excelSheet(XLSX, rows, headers) {
+  const ws = XLSX.utils.json_to_sheet(rows, { header: headers, cellDates: true, dateNF: 'dd/mm/yyyy' });
+  ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 2, ...rows.map(r => String(r[h] instanceof Date ? '00/00/0000' : r[h] ?? '').length + 2)) }));
+  // Datas em dd/mm/aaaa e cotação com 2 casas
+  for (const key of Object.keys(ws)) {
+    const cell = ws[key];
+    if (!cell || key[0] === '!') continue;
+    if (cell.t === 'd') cell.z = 'dd/mm/yyyy';
+    if (cell.t === 'n') cell.z = '#,##0.00 €';
+  }
+  return ws;
+}
+
 async function downloadExcel() {
   const btn = document.getElementById('btnExcel');
   btn.disabled = true;
@@ -615,20 +672,9 @@ async function downloadExcel() {
       'Matrícula': s.matricula, 'Viatura': s.viatura || '', 'Serviço': s.servico || '', 'WIP': s.wip || '',
       'Cotação (€)': s.cotacao == null ? '' : s.cotacao, 'Eurocode': s.eurocode || '',
       'Aberto em': excelDate(s.aberto_em), 'Realizado em': excelDate(s.realizado_em),
-      'Nº FS': s.fs || '', 'Nº N.E.': s.ne || '',
+      'Nº FS': s.fs || '', 'Nº N.E.': neText(s),
     }));
-    const sheet = (rows, headers) => {
-      const ws = XLSX.utils.json_to_sheet(rows, { header: headers, cellDates: true, dateNF: 'dd/mm/yyyy' });
-      ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 2, ...rows.map(r => String(r[h] instanceof Date ? '00/00/0000' : r[h] ?? '').length + 2)) }));
-      // Datas em dd/mm/aaaa e cotação com 2 casas
-      for (const key of Object.keys(ws)) {
-        const cell = ws[key];
-        if (!cell || key[0] === '!') continue;
-        if (cell.t === 'd') cell.z = 'dd/mm/yyyy';
-        if (cell.t === 'n') cell.z = '#,##0.00 €';
-      }
-      return ws;
-    };
+    const sheet = (rows, headers) => excelSheet(XLSX, rows, headers);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet(pendRows, ['Matrícula', 'Viatura', 'Serviço', 'WIP', 'Cotação (€)', 'Eurocode', 'Aberto em', 'Estado', 'Agendado para', 'Nº FS', 'Nº N.E.']), 'Pendentes');
     XLSX.utils.book_append_sheet(wb, sheet(doneRows, ['Matrícula', 'Viatura', 'Serviço', 'WIP', 'Cotação (€)', 'Eurocode', 'Aberto em', 'Realizado em', 'Nº FS', 'Nº N.E.']), 'Realizados');
@@ -658,7 +704,7 @@ function renderCalendar(list) {
     const day = (byDay[s.realizado_em] = byDay[s.realizado_em] || []);
     if (!day.includes(s.matricula)) day.push(s.matricula);
     if (isFresh(s.id)) freshPlates.add(`${s.realizado_em}|${s.matricula}`);
-    if (!String(s.ne || '').trim()) noNePlates.add(`${s.realizado_em}|${s.matricula}`);
+    if (!hasNe(s)) noNePlates.add(`${s.realizado_em}|${s.matricula}`);
   }
   const prefix = isoOf(month).slice(0, 7);
   const monthTotal = Object.entries(byDay).filter(([d]) => d.startsWith(prefix)).reduce((n, [, p]) => n + p.length, 0);
@@ -705,14 +751,95 @@ function openDetail(plate, kind, day) {
         <dt>Dia da abertura</dt><dd>${fmtDate(s.aberto_em)}</dd>
         <dt>Dia da realização</dt><dd>${s.realizado_em ? fmtDate(s.realizado_em) : (s.agendado_para ? `Agendado para ${fmtDate(s.agendado_para)}` : '—')}</dd>
         <dt>Nº da FS</dt><dd>${esc(s.fs || '—')}</dd>
-        <dt>Nº da N.E.</dt><dd>${esc(s.ne || '—')}</dd>
+        <dt>Nº da N.E.</dt><dd>${esc(neText(s) || '—')}</dd>
       </dl>
     </div>`).join('');
   document.getElementById('detail').classList.add('show');
 }
 
 function closeDetail() { document.getElementById('detail').classList.remove('show'); }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('detail').classList.contains('show')) closeDetail(); else closeNoNe();
+});
+
+// ── Realizados à espera da nota de encomenda ─────────────────────────────
+function missingNe() {
+  return realizados.filter(s => !hasNe(s))
+    .slice().sort((a, b) => String(a.realizado_em).localeCompare(String(b.realizado_em))); // mais antigos primeiro
+}
+
+function daysSince(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const now = new Date();
+  return Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000));
+}
+
+function renderNoNe() {
+  const list = missingNe();
+  const el = document.getElementById('noNeBody');
+  document.getElementById('btnNoNeExcel').disabled = !list.length;
+  if (!list.length) { el.innerHTML = '<div class="empty">✅ Todos os realizados já têm N.E.</div>'; return; }
+  const total = list.reduce((n, s) => n + (Number(s.cotacao) || 0), 0);
+  el.innerHTML = `
+    <div class="nn-summary"><b>${list.length}</b> serviço${list.length === 1 ? '' : 's'} realizado${list.length === 1 ? '' : 's'} sem N.E.${total ? ` · cotação total <b>${fmtEuro(total)}</b>` : ''}</div>
+    <div class="nn-scroll">
+    <table class="pend nn-table">
+      <thead><tr>
+        <th>Matrícula</th><th>Realizado</th><th>Dias</th><th class="col-hide">Serviço</th>
+        <th class="col-hide">WIP</th><th class="col-hide">Nº FS</th><th style="text-align:right">Cotação</th>
+      </tr></thead>
+      <tbody>
+        ${list.map(s => {
+          const days = daysSince(s.realizado_em);
+          return `
+          <tr onclick="openDetail('${esc(s.matricula)}', 'done', '${esc(s.realizado_em)}')">
+            <td><span class="plate">${esc(s.matricula)}</span></td>
+            <td>${fmtDate(s.realizado_em)}</td>
+            <td><span class="nn-days${days >= 15 ? ' late' : days >= 7 ? ' warn' : ''}">${days} d</span></td>
+            <td class="col-hide">${esc(s.servico || '—')}</td>
+            <td class="col-hide">${esc(s.wip || '—')}</td>
+            <td class="col-hide">${esc(s.fs || '—')}</td>
+            <td style="text-align:right;white-space:nowrap">${s.cotacao == null ? '—' : fmtEuro(s.cotacao)}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+    </div>`;
+}
+
+function openNoNe() {
+  renderNoNe();
+  document.getElementById('noNe').classList.add('show');
+}
+
+function closeNoNe() { document.getElementById('noNe').classList.remove('show'); }
+
+async function downloadNoNeExcel() {
+  const btn = document.getElementById('btnNoNeExcel');
+  btn.disabled = true;
+  try {
+    const XLSX = await loadXlsx();
+    const headers = ['Matrícula', 'Viatura', 'Serviço', 'WIP', 'Cotação (€)', 'Eurocode', 'Aberto em', 'Realizado em', 'Dias sem N.E.', 'Nº FS'];
+    const rows = missingNe().map(s => ({
+      'Matrícula': s.matricula, 'Viatura': s.viatura || '', 'Serviço': s.servico || '', 'WIP': s.wip || '',
+      'Cotação (€)': s.cotacao == null ? '' : s.cotacao, 'Eurocode': s.eurocode || '',
+      'Aberto em': excelDate(s.aberto_em), 'Realizado em': excelDate(s.realizado_em),
+      'Dias sem N.E.': daysSince(s.realizado_em), 'Nº FS': s.fs || '',
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = excelSheet(XLSX, rows, headers);
+    // "Dias" é um número inteiro, não um valor em €
+    rows.forEach((_, i) => { const c = ws[XLSX.utils.encode_cell({ r: i + 1, c: headers.indexOf('Dias sem N.E.') })]; if (c) c.z = '0'; });
+    XLSX.utils.book_append_sheet(wb, ws, 'Faltam N.E.');
+    XLSX.writeFile(wb, `Mycar-faltam-NE-${isoOf(new Date())}.xlsx`, { cellDates: true });
+  } catch (e) {
+    alert(e.message || 'Não foi possível criar o Excel');
+  } finally {
+    btn.disabled = !missingNe().length;
+  }
+}
 
 load();
 </script>

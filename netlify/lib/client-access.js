@@ -78,6 +78,8 @@ function shapeClientService(row) {
     wip: extractWip(row.notas),
     fs: row.n_obra ? String(row.n_obra).replace(/^FS\s*/i, '') : null,
     ne: row.nota_encomenda || null,
+    // N.E. dada verbalmente (marcado no mural): conta como tendo N.E.
+    ne_verbal: !row.nota_encomenda && !!row.ne_verbal_at,
     aberto_em: isoDate(row.email_received_at || row.created_at),
     realizado_em: done ? isoDate(row.realizado_at || row.updated_at) : null,
     agendado_para: !done && row.agendado_para ? isoDate(row.agendado_para) : null,

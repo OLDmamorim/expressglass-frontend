@@ -16,6 +16,9 @@ function ensureSyncColumns(db) {
       // O agendamento que o deu como realizado e o estado de antes (para desfazer)
       await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS realizado_appt_id INTEGER');
       await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS status_antes_agenda VARCHAR(20)');
+      // N.E. dada verbalmente: conta como tendo N.E. até chegar a nota escrita
+      await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS ne_verbal_at TIMESTAMP');
+      await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS ne_verbal_by TEXT');
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;
@@ -142,4 +145,4 @@ async function backfillMycarFromAgenda(db) {
   }
 }
 
-module.exports = { syncMycarFromAppointment, markMycarDone, undoMycarDone, backfillMycarFromAgenda, plainPlate, apptDay };
+module.exports = { syncMycarFromAppointment, markMycarDone, undoMycarDone, backfillMycarFromAgenda, ensureSyncColumns, plainPlate, apptDay };

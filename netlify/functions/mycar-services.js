@@ -9,7 +9,7 @@ const pool = new Pool({
 
 const { ensureImagesTable } = require('./lib/mycar-images');
 const { ensureNotasTables } = require('./lib/mycar-notas-encomenda');
-const { backfillMycarFromAgenda } = require('../lib/mycar-sync');
+const { backfillMycarFromAgenda, ensureSyncColumns } = require('../lib/mycar-sync');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
 
@@ -215,7 +215,22 @@ exports.handler = async (event) => {
 
     // PATCH - atualizar status de um serviço (ou marcar como visto)
     if (event.httpMethod === 'PATCH') {
-      const { id, status, notas, obs_tecnico, viewed, work_type, matricula, in_treatment, eurocode } = JSON.parse(event.body || '{}');
+      const { id, status, notas, obs_tecnico, viewed, work_type, matricula, in_treatment, eurocode, ne_verbal } = JSON.parse(event.body || '{}');
+
+      // N.E. dada verbalmente pela Mycar (ou desfazer): o serviço passa a contar
+      // como tendo N.E. no mural e na vista cliente
+      if (id && ne_verbal !== undefined && !status) {
+        await ensureSyncColumns(client);
+        const { rows } = ne_verbal
+          ? await client.query(
+            `UPDATE mycar_services SET ne_verbal_at = NOW(), ne_verbal_by = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
+            [id, user.username || user.email || 'técnico'])
+          : await client.query(
+            `UPDATE mycar_services SET ne_verbal_at = NULL, ne_verbal_by = NULL, updated_at = NOW() WHERE id = $1 RETURNING *`,
+            [id]);
+        if (!rows.length) return { statusCode: 404, headers, body: JSON.stringify({ success: false, error: 'Serviço não encontrado' }) };
+        return { statusCode: 200, headers, body: JSON.stringify({ success: true, data: rows[0] }) };
+      }
 
       // Bulk: togglear em tratamento por matrícula
       if (matricula && in_treatment !== undefined && !id) {

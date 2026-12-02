@@ -45,7 +45,7 @@ test('o cliente só vê os dados do serviço, sem notas internas', () => {
   });
   assert.deepEqual(s, {
     id: 7, matricula: 'AA-11-BB', viatura: 'Golf', servico: 'Para-brisas', cotacao: 245.5,
-    eurocode: '#2448AGNMV', wip: '61336', fs: '1234', ne: 'NE 998',
+    eurocode: '#2448AGNMV', wip: '61336', fs: '1234', ne: 'NE 998', ne_verbal: false,
     aberto_em: '2026-11-20', realizado_em: '2026-11-27', agendado_para: null,
     estado: 'realizado', estado_label: 'Realizado',
   });

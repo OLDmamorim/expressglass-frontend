@@ -320,7 +320,7 @@ async function listServices(event) {
     const { rows } = await db.query(`
       SELECT ms.id, ms.matricula, ms.car, ms.descricao, ms.valor, ms.eurocode, ms.notas,
              ms.n_obra, ms.nota_encomenda, ms.status, ms.email_received_at, ms.created_at,
-             ms.updated_at, ms.realizado_at, apt.date AS agendado_para
+             ms.updated_at, ms.realizado_at, ms.ne_verbal_at, apt.date AS agendado_para
         FROM mycar_services ms
         LEFT JOIN LATERAL (
           SELECT a.date FROM appointments a
