@@ -25,6 +25,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-
 const CLIENT_SECRET = clientTokenSecret(JWT_SECRET);
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.GMAIL_USER;
 const SITE = process.env.PUBLIC_SITE_URL || process.env.URL || 'https://agendamentosm.netlify.app';
+let tablesReady = false;
 const MAX_ATTEMPTS = 5;
 const BLOCK_MINUTES = 15;
 
@@ -309,8 +310,13 @@ async function listServices(event) {
 
   const db = await pool.connect();
   try {
-    await ensureNotasTables(db);
-    await backfillMycarFromAgenda(db);
+    // A página lê de 30 em 30 s: as colunas e o acerto com a agenda só uma
+    // vez por instância (os ALTER TABLE bloqueiam a tabela por instantes)
+    if (!tablesReady) {
+      await ensureNotasTables(db);
+      await backfillMycarFromAgenda(db);
+      tablesReady = true;
+    }
     const { rows } = await db.query(`
       SELECT ms.id, ms.matricula, ms.car, ms.descricao, ms.valor, ms.eurocode, ms.notas,
              ms.n_obra, ms.nota_encomenda, ms.status, ms.email_received_at, ms.created_at,

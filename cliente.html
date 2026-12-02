@@ -93,6 +93,16 @@
     .cal-dayname { display: none; }
     .cal-plate { border: 0; background: var(--green-l); color: #166534; font-family: 'Poppins', sans-serif; font-weight: 700; font-size: .74rem; letter-spacing: .03em; padding: 3px 6px; border-radius: 5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cal-plate:hover { background: #bbf7d0; }
+    /* Realizado que entrou com a página aberta: destacado durante 15 min */
+    .cal-plate.fresh { background: var(--green); color: #fff; animation: freshPulse 1.6s ease-out 3; }
+    .cal-plate.fresh::after { content: ' • novo'; font-family: 'Figtree', sans-serif; font-weight: 600; font-size: .68rem; opacity: .9; }
+    @keyframes freshPulse { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.55); } 100% { box-shadow: 0 0 0 10px rgba(22,163,74,0); } }
+    .live { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--gray); white-space: nowrap; }
+    .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+    .live.ok i { animation: liveDot 2s ease-in-out infinite; }
+    .live.off { color: #b91c1c; }
+    .live.off i { background: #dc2626; }
+    @keyframes liveDot { 50% { opacity: .35; } }
 
     /* Detalhe */
     .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
@@ -179,6 +189,7 @@
     <div class="toolbar">
       <input class="search" id="search" type="search" placeholder="Procurar matrícula, WIP, FS ou N.E." oninput="render()">
       <div class="chips" id="chips"></div>
+      <span class="live ok" id="liveStatus"><i></i>A carregar…</span>
     </div>
 
     <section class="section">
@@ -327,6 +338,9 @@ async function load() {
   }
   pendentes = json.pendentes || [];
   realizados = json.realizados || [];
+  knownDone = new Set(realizados.map(s => s.id));
+  setLiveStatus(true);
+  startAutoRefresh();
   document.getElementById('authView').style.display = 'none';
   document.getElementById('appView').style.display = '';
   document.getElementById('btnLogout').style.display = '';
@@ -337,6 +351,61 @@ async function load() {
     history.replaceState(null, '', location.pathname);
   }
   render();
+}
+
+// ── Atualização automática ───────────────────────────────────────────────
+// Lê de novo a cada 30 s enquanto a página está à vista, e logo ao voltar
+// ao separador ou à rede. Os realizados que entram assim ficam destacados.
+const REFRESH_MS = 30000;
+const FRESH_MS = 15 * 60 * 1000;
+let knownDone = new Set();
+const freshSince = new Map(); // id → quando apareceu
+let refreshTimer = null;
+let refreshing = false;
+
+function setLiveStatus(ok) {
+  const el = document.getElementById('liveStatus');
+  if (!el) return;
+  const hhmm = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  el.className = `live ${ok ? 'ok' : 'off'}`;
+  el.innerHTML = ok ? `<i></i>Atualizado às ${hhmm}` : '<i></i>Sem ligação — a tentar de novo';
+}
+
+function isFresh(id) {
+  const t = freshSince.get(id);
+  return t && Date.now() - t < FRESH_MS;
+}
+
+async function refresh() {
+  const token = getToken();
+  if (refreshing || !token || document.getElementById('appView').style.display === 'none') return;
+  refreshing = true;
+  try {
+    const res = await fetch(API, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (res.status === 401) { if (!ADMIN_PREVIEW) logout(); return; }
+    const json = await res.json();
+    if (!json.success) throw new Error(json.error || 'erro');
+    const now = Date.now();
+    for (const s of json.realizados || []) {
+      if (!knownDone.has(s.id)) { knownDone.add(s.id); freshSince.set(s.id, now); }
+    }
+    pendentes = json.pendentes || [];
+    realizados = json.realizados || [];
+    render();
+    setLiveStatus(true);
+  } catch (_e) {
+    setLiveStatus(false);
+  } finally {
+    refreshing = false;
+  }
+}
+
+function startAutoRefresh() {
+  if (refreshTimer) return;
+  refreshTimer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  window.addEventListener('focus', refresh);
+  window.addEventListener('online', refresh);
 }
 
 function matches(s, q) {
@@ -406,10 +475,12 @@ function renderCalendar(list) {
 
   // Uma matrícula por dia, mesmo com vários vidros
   const byDay = {};
+  const freshPlates = new Set();
   for (const s of list) {
     if (!s.realizado_em) continue;
     const day = (byDay[s.realizado_em] = byDay[s.realizado_em] || []);
     if (!day.includes(s.matricula)) day.push(s.matricula);
+    if (isFresh(s.id)) freshPlates.add(`${s.realizado_em}|${s.matricula}`);
   }
   const prefix = isoOf(month).slice(0, 7);
   const monthTotal = Object.entries(byDay).filter(([d]) => d.startsWith(prefix)).reduce((n, [, p]) => n + p.length, 0);
@@ -431,7 +502,7 @@ function renderCalendar(list) {
       <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${plates.length ? '' : ' no-items'}">
         <span class="cal-num">${d.getDate()}</span>
         <span class="cal-dayname">${esc(weekday(iso))}</span>
-        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
+        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}" title="${freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : ''}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
       </div>`);
   }
   const dows = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div class="cal-dow">${d}</div>`).join('');
