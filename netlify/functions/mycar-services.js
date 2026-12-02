@@ -9,6 +9,7 @@ const pool = new Pool({
 
 const { ensureImagesTable } = require('./lib/mycar-images');
 const { ensureNotasTables } = require('./lib/mycar-notas-encomenda');
+const { backfillMycarFromAgenda } = require('../lib/mycar-sync');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
 
@@ -62,6 +63,8 @@ async function ensureTable(client) {
   await client.query(`CREATE INDEX IF NOT EXISTS idx_mycar_portal ON mycar_services(portal_id)`);
   await ensureImagesTable(client);
   await ensureNotasTables(client);
+  // Vidros em aberto que a agenda já deu como realizados (uma vez por arranque)
+  await backfillMycarFromAgenda(client);
 }
 
 exports.handler = async (event) => {
@@ -251,6 +254,8 @@ exports.handler = async (event) => {
         `realizado_at = CASE WHEN $1 IN ('realizado', 'faturado') THEN COALESCE(realizado_at, NOW())
                              WHEN $1 IN ('pendente', 'encomendado') THEN NULL
                              ELSE realizado_at END`,
+        // Mudado à mão no mural: a agenda deixa de o poder desfazer
+        `realizado_appt_id = NULL`, `status_antes_agenda = NULL`,
       ];
       const params = [status];
       let idx = 2;

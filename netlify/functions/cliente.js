@@ -18,6 +18,7 @@ const {
   generateClientPassword, shapeClientService,
 } = require('../lib/client-access');
 const { ensureNotasTables } = require('./lib/mycar-notas-encomenda');
+const { backfillMycarFromAgenda } = require('../lib/mycar-sync');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
@@ -309,6 +310,7 @@ async function listServices(event) {
   const db = await pool.connect();
   try {
     await ensureNotasTables(db);
+    await backfillMycarFromAgenda(db);
     const { rows } = await db.query(`
       SELECT ms.id, ms.matricula, ms.car, ms.descricao, ms.valor, ms.eurocode, ms.notas,
              ms.n_obra, ms.nota_encomenda, ms.status, ms.email_received_at, ms.created_at,

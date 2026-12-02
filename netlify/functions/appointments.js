@@ -6,6 +6,7 @@ const {
   normalizeOrderRef: normalizeOrderRefMatch
 } = require('../lib/glass-reception-match');
 const { ensureSingleFirstOfDay } = require('./lib/first-of-day-invariant');
+const { syncMycarFromAppointment } = require('../lib/mycar-sync');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -718,6 +719,8 @@ exports.handler = async (event) => {
       ];
       const { rows } = await pool.query(q, v);
       if (!rows.length) return { statusCode: 404, headers, body: JSON.stringify({ success: false, error: 'Agendamento não encontrado' }) };
+      // Realizado na agenda → todos os vidros desse pedido no Mural MyCar
+      await syncMycarFromAppointment(pool, existing, rows[0], { by: user.username || null });
       const changes = diffHistorico(existing, rows[0]);
       await auditLog({
         user, action: 'appt_updated', entity_id: id, event,

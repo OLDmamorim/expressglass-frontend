@@ -10,6 +10,7 @@ const {
   normalizeReceptionIds,
   assertBulkDeleteTargets
 } = require('../lib/glass-reception-bulk-delete');
+const { markMycarDone } = require('../lib/mycar-sync');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
@@ -750,10 +751,14 @@ exports.handler = async (event) => {
           `, ecVals).catch(() => {});
 
           // 2. Fechar o agendamento
-          await client.query(
-            `UPDATE appointments SET executed = true, updated_at = NOW() WHERE id = $1`,
+          const closed = await client.query(
+            `UPDATE appointments SET executed = true, updated_at = NOW()
+              WHERE id = $1 AND executed IS NOT TRUE
+              RETURNING id, plate, date, n_obra, executed`,
             [cr.appointment_id]
-          ).catch(() => {});
+          ).catch(() => ({ rows: [] }));
+          // E os vidros desse pedido no Mural MyCar
+          if (closed.rows[0]) await markMycarDone(client, closed.rows[0], { by: user.name || user.username || null });
         }
 
         // 3. Marcar pedido como tratado

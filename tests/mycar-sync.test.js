@@ -1,0 +1,52 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { syncMycarFromAppointment, apptDay, plainPlate } = require('../netlify/lib/mycar-sync');
+
+function fakeDb() {
+  const calls = [];
+  return {
+    calls,
+    query(sql, params) {
+      calls.push({ sql, params });
+      return Promise.resolve({ rowCount: /SET status_antes_agenda = status/.test(sql) ? 2 : 1, rows: [] });
+    },
+  };
+}
+
+test('o dia do agendamento sai certo de Date ou de texto', () => {
+  assert.equal(apptDay(new Date(2026, 11, 2)), '2026-12-02');
+  assert.equal(apptDay('2026-12-02T00:00:00.000Z'), '2026-12-02');
+  assert.equal(apptDay(null), null);
+  assert.equal(plainPlate('br-04 qa'), 'BR04QA');
+});
+
+test('ao passar a realizado na agenda, fecha todos os vidros em aberto da matrícula', async () => {
+  const db = fakeDb();
+  const n = await syncMycarFromAppointment(db,
+    { id: 9, plate: 'BR-04-QA', executed: null },
+    { id: 9, plate: 'BR-04-QA', executed: true, date: new Date(2026, 11, 2), n_obra: '18233' },
+    { by: 'mycar1' });
+  assert.equal(n, 2);
+  const update = db.calls.find(c => /SET status_antes_agenda = status/.test(c.sql));
+  assert.ok(update);
+  assert.match(update.sql, /status IN \('pendente', 'encomendado'\)/);
+  assert.deepEqual(update.params.slice(0, 4), ['BR04QA', '2026-12-02', 9, '18233']);
+  assert.match(update.params[4], /Realizado na agenda por mycar1 \(2026-12-02\)/);
+});
+
+test('desfazer o realizado na agenda devolve os vidros ao estado anterior', async () => {
+  const db = fakeDb();
+  await syncMycarFromAppointment(db, { id: 9, plate: 'BR-04-QA', executed: true }, { id: 9, plate: 'BR-04-QA', executed: false });
+  const undo = db.calls.find(c => /realizado_appt_id = \$1/.test(c.sql));
+  assert.ok(undo);
+  assert.equal(undo.params[0], 9);
+});
+
+test('gravar sem mudar o realizado não mexe no mural', async () => {
+  const db = fakeDb();
+  assert.equal(await syncMycarFromAppointment(db, { id: 1, plate: 'AA-11-BB', executed: true }, { id: 1, plate: 'AA-11-BB', executed: true }), 0);
+  assert.equal(await syncMycarFromAppointment(db, { id: 1, plate: 'AA-11-BB', executed: null }, { id: 1, plate: 'AA-11-BB', executed: false }), 0);
+  assert.equal(db.calls.length, 0);
+});
