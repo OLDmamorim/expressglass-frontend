@@ -1415,7 +1415,10 @@ function searchNotasEncomenda(imap, days) {
     const since = new Date(); since.setDate(since.getDate() - days);
     // "NOTAS DE ENCOMENDA - dd/mm" ou, desde 26/11/2026, "Envio de NE´s".
     // O assunto exato confirma-se depois no cabeçalho (isNotaEncomendaEmail).
-    imap.search([['SINCE', since], ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'envio']]], (err, uids) => {
+    // Desde 27/11/2026 também "NES DATA DE SERVIÇO dd/mm/aaaa" e "NE dd/mm":
+    // o 'NE' apanha mais assuntos, mas só se descarregam os que o
+    // isNotaEncomendaEmail confirma pelo cabeçalho.
+    imap.search([['SINCE', since], ['OR', ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'envio']], ['SUBJECT', 'NE']]], (err, uids) => {
       if (err) { reject(err); return; }
       resolve((uids || []).sort((a, b) => b - a));
     });

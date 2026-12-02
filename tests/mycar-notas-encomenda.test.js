@@ -39,6 +39,17 @@ test('reconhece o email das Notas de Encomenda pelo assunto e remetente', () => 
   assert.equal(isNotaEncomendaEmail(email({ subject: 'Nota de encomenda 23/10' })), true);
 });
 
+test('os assuntos novos das N.E. (27/11/2026) também são notas, não pedidos', () => {
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: NES DATA DE SERVIÇO 26/11/2026' })), true);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: NE 27/11' })), true);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'NE´s 28/11' })), true);
+  // Pedidos normais da MyCar continuam a ser pedidos
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: BI-72-QD | VSSZZZKJXRR117597 | WIP: 25824' })), false);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'RE: BT-39-FB / WIP 59544' })), false);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: Renault 5 - pedido 12/11' })), false);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'One 12/11 Clio' })), false);
+});
+
 test('aceita a nota reencaminhada por paredes@ com a MyCar no cabeçalho citado', () => {
   const fw = email({
     subject: 'FW: NOTAS DE ENCOMENDA - 23/10',

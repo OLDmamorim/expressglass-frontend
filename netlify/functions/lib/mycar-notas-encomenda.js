@@ -12,7 +12,9 @@ const { normalizePlate, parseValor } = require('./mycar-quote');
 // Desde 26/11/2026 também chegam como "Envio de NE´s", de orcamentacao@
 // mycarcenter.pt: o corpo só lista as matrículas e a N.E. vem no PDF.
 const DEFAULT_SENDERS = ['gestao.mcc@grupojap.pt', 'orcamentacao@mycarcenter.pt'];
-const SUBJECT_RX = /notas?\s+de\s+encomenda|envio\s+de\s+n\.?\s*e\.?\s*[´'`’]?\s*s\b/i;
+// E desde 27/11/2026 também "NES DATA DE SERVIÇO 26/11/2026" e "NE 27/11"
+// (sem isto, cada linha da tabela virava um serviço novo — duplicados).
+const SUBJECT_RX = /notas?\s+de\s+encomenda|envio\s+de\s+n\.?\s*e\.?\s*[´'`’]?\s*s\b|(?:^|[\s:])n\.?\s*e\.?\s*[´'`’]?\s*s?\s+(?:data\s+de\s+servi|\d{1,2}\s*\/\s*\d{1,2}\b)/i;
 const NE_RX = /\bNE\s*-?\s*(\d{4,})\b/i;
 const PLATE_RX = /^(?:[A-Z0-9]{2}\s*-\s*[A-Z0-9]{2}\s*-\s*[A-Z0-9]{2}|[A-Z0-9]{6})$/i;
 
