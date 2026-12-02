@@ -389,8 +389,20 @@ async function adminAccount(id) {
 async function adminReset(input, event, admin) {
   const user = await adminAccount(input.user_id);
   if (!user) return reply(404, { success: false, error: 'Conta de cliente não encontrada' });
-  if (!user.email) return reply(400, { success: false, error: 'A conta não tem email' });
   const password = generateClientPassword();
+
+  // Gerar e mostrar ao admin, que a transmite (quando o email não chega)
+  if (input.show) {
+    await pool.query(
+      `UPDATE users SET password_hash = $1, password_set_at = NOW(), account_status = 'active', updated_at = NOW() WHERE id = $2`,
+      [await bcrypt.hash(password, 10), user.id]
+    );
+    await pool.query('DELETE FROM login_attempts WHERE identifier LIKE $1', [`cliente:${(user.email || '').toLowerCase()}:%`]).catch(() => {});
+    await auditLog({ userId: admin.userId, username: admin.username, action: 'client_password_reset_by_admin', details: { client: user.email || user.username, shown: true }, event });
+    return reply(200, { success: true, password, email: user.email, message: 'Nova password gerada' });
+  }
+
+  if (!user.email) return reply(400, { success: false, error: 'A conta não tem email' });
   const sent = await sendTransactionalEmail(credentialsEmail({ name: user.username, email: user.email, password, isReset: true }));
   if (!sent.sent) return reply(502, { success: false, error: 'Não foi possível enviar o email' });
   await pool.query(

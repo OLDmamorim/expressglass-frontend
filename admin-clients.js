@@ -52,7 +52,8 @@
         <td>${fmtWhen(a.last_login)}</td>
         <td style="text-align:center">${Number(a.logins_30d) || 0}</td>
         <td style="white-space:nowrap">
-          <button type="button" class="btn-secondary cl-btn" onclick="clientsAdmin.reset(${Number(a.id)}, '${esc(a.email)}')">🔑 Nova password</button>
+          <button type="button" class="btn-primary cl-btn" onclick="clientsAdmin.generate(${Number(a.id)}, '${esc(a.email || a.username)}')" title="Gera uma password nova e mostra-a aqui, para a transmitir">👁️ Gerar password</button>
+          <button type="button" class="btn-secondary cl-btn" onclick="clientsAdmin.reset(${Number(a.id)}, '${esc(a.email)}')" title="Gera uma password nova e envia-a por email">📧 Enviar por email</button>
           <button type="button" class="btn-danger cl-btn" onclick="clientsAdmin.remove(${Number(a.id)}, '${esc(a.email || a.username)}')">🗑️ Apagar</button>
         </td>
       </tr>`).join('');
@@ -86,6 +87,40 @@
     showToast(data.success ? data.message : (data.error || 'Erro'), data.success ? 'success' : 'error');
   }
 
+  async function generate(id, label) {
+    if (!confirm(`Gerar uma nova password para ${label}?\nA password atual deixa de funcionar. A nova aparece aqui para a transmitir (não vai por email).`)) return;
+    const data = await call('POST', { action: 'admin-reset', user_id: id, show: true });
+    if (!data.success || !data.password) { showToast(data.error || 'Não foi possível gerar a password', 'error'); return; }
+    document.getElementById('clPwEmail').textContent = data.email || label;
+    document.getElementById('clPwValue').value = data.password;
+    document.getElementById('clPwLink').value = (document.getElementById('clRegisterUrl').value || '').replace(/\?registo$/, '');
+    openModal('clientPasswordModal');
+    setTimeout(() => document.getElementById('clPwValue').select(), 50);
+  }
+
+  async function copyText(id) {
+    const input = document.getElementById(id);
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch (_e) {
+      input.select();
+      document.execCommand('copy');
+    }
+    showToast('Copiado', 'success');
+  }
+
+  function copyMessage() {
+    const email = document.getElementById('clPwEmail').textContent;
+    const pw = document.getElementById('clPwValue').value;
+    const link = document.getElementById('clPwLink').value;
+    const msg = `EG Agenda - Cliente\nEndereço: ${link}\nEmail: ${email}\nPassword: ${pw}`;
+    const tmp = document.createElement('textarea');
+    tmp.value = msg; document.body.appendChild(tmp);
+    (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject())
+      .catch(() => { tmp.select(); document.execCommand('copy'); })
+      .finally(() => { tmp.remove(); showToast('Mensagem copiada', 'success'); });
+  }
+
   async function remove(id, label) {
     if (!confirm(`Apagar o acesso de ${label}?\nDeixa de conseguir entrar. Não dá para desfazer.`)) return;
     const data = await call('POST', { action: 'admin-delete', user_id: id });
@@ -108,5 +143,5 @@
     tab.addEventListener('click', () => { if (!loaded) load(); });
   });
 
-  window.clientsAdmin = { load, openCreate, create, reset, remove, copyLink };
+  window.clientsAdmin = { load, openCreate, create, reset, generate, copyText, copyMessage, remove, copyLink };
 })();

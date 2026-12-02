@@ -168,6 +168,34 @@
       </div>
     </div>
 
+    <div id="clientPasswordModal" class="modal">
+      <div class="modal-content" style="max-width:460px;">
+        <div class="modal-header">
+          <h3>Nova password</h3>
+          <button type="button" class="modal-close" onclick="closeModal('clientPasswordModal')">&times;</button>
+        </div>
+        <p style="font-size:14px;color:#374151;margin-bottom:14px;">Transmita estes dados a <strong id="clPwEmail"></strong>. A password só aparece agora: se fechar sem a copiar, gere outra.</p>
+        <div class="form-group">
+          <label for="clPwLink">Endereço</label>
+          <div style="display:flex;gap:8px;">
+            <input id="clPwLink" type="text" readonly style="flex:1;font-family:monospace;font-size:13px;">
+            <button type="button" class="btn-secondary" onclick="clientsAdmin.copyText('clPwLink')">📋</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="clPwValue">Password</label>
+          <div style="display:flex;gap:8px;">
+            <input id="clPwValue" type="text" readonly style="flex:1;font-family:monospace;font-size:20px;font-weight:700;letter-spacing:.06em;">
+            <button type="button" class="btn-secondary" onclick="clientsAdmin.copyText('clPwValue')">📋</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal('clientPasswordModal')">Fechar</button>
+          <button type="button" class="btn-primary" onclick="clientsAdmin.copyMessage()">📋 Copiar mensagem completa</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Tab Content: Importar Excel -->
     <div id="importTab" class="tab-content">
       <div class="content-header">
@@ -897,7 +925,7 @@
   </script>
   <script src="admin-comercial-patch.js?v=2026-07-29-email"></script>
   <script src="admin-coord-only.js?v=2026-05-01"></script>
-  <script src="admin-clients.js?v=2026-12-02"></script>
+  <script src="admin-clients.js?v=2026-12-02b"></script>
   <script>
   // ── Check-in Monitor ──────────────────────────────────────────────────────
   (function () {
