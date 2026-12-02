@@ -189,6 +189,18 @@
     .cal-plate { background: linear-gradient(90deg, #dcfce7, #effdf4); border-left: 3px solid #16a34a; color: #14532d; padding: 4px 7px; box-shadow: 0 1px 2px rgba(22,163,74,.15); }
     .cal-plate:hover { background: #bbf7d0; }
     .cal-plate.fresh { border-left-color: #14532d; }
+    /* Realizado sem N.E.: amarelo a piscar suavemente até a nota chegar */
+    .cal-plate.no-ne { background: #fef3c7; border-left-color: #d97706; color: #78350f; box-shadow: 0 1px 2px rgba(217,119,6,.2); animation: noNeBlink 2.4s ease-in-out infinite; }
+    .cal-plate.no-ne:hover { background: #fde68a; animation-play-state: paused; }
+    .cal-plate.no-ne.fresh::after { content: ' • falta N.E.'; }
+    @keyframes noNeBlink { 0%, 100% { background: #fef3c7; } 50% { background: #fde047; box-shadow: 0 0 0 3px rgba(250,204,21,.35); } }
+    @media (prefers-reduced-motion: reduce) { .cal-plate.no-ne { animation: none; } }
+    .cal-legend { display: inline-flex; gap: 12px; font-size: .76rem; font-weight: 600; color: var(--text-s); margin-right: 6px; }
+    .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .cal-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+    .cal-legend .lg-ok { background: #dcfce7; border-left: 3px solid #16a34a; }
+    .cal-legend .lg-ne { background: #fde047; border-left: 3px solid #d97706; }
+    @media (max-width: 720px) { .cal-legend { width: 100%; order: 5; } }
 
     table.pend th { background: #f4f7fb; color: #51607a; border-bottom: 1px solid #e3e9f2; }
     table.pend tbody tr:nth-child(even) { background: #fafbfd; }
@@ -279,6 +291,7 @@
         <span class="sec-ico">✓</span>
         <h2>Realizados</h2>
         <span class="count" id="countMonth">0</span>
+        <span class="cal-legend"><span><i class="lg-ok"></i>Com N.E.</span><span><i class="lg-ne"></i>Falta N.E.</span></span>
         <div class="month-nav">
           <button type="button" onclick="moveMonth(-1)" aria-label="Mês anterior">‹</button>
           <span class="month-label" id="monthLabel"></span>
@@ -639,11 +652,13 @@ function renderCalendar(list) {
   // Uma matrícula por dia, mesmo com vários vidros
   const byDay = {};
   const freshPlates = new Set();
+  const noNePlates = new Set(); // realizados ainda sem nota de encomenda
   for (const s of list) {
     if (!s.realizado_em) continue;
     const day = (byDay[s.realizado_em] = byDay[s.realizado_em] || []);
     if (!day.includes(s.matricula)) day.push(s.matricula);
     if (isFresh(s.id)) freshPlates.add(`${s.realizado_em}|${s.matricula}`);
+    if (!String(s.ne || '').trim()) noNePlates.add(`${s.realizado_em}|${s.matricula}`);
   }
   const prefix = isoOf(month).slice(0, 7);
   const monthTotal = Object.entries(byDay).filter(([d]) => d.startsWith(prefix)).reduce((n, [, p]) => n + p.length, 0);
@@ -665,7 +680,7 @@ function renderCalendar(list) {
       <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${d.getDay() % 6 === 0 ? ' weekend' : ''}${plates.length ? '' : ' no-items'}">
         <span class="cal-num">${d.getDate()}</span>
         <span class="cal-dayname">${esc(weekday(iso))}</span>
-        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}" title="${freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : ''}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
+        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}${noNePlates.has(`${iso}|${p}`) ? ' no-ne' : ''}" title="${noNePlates.has(`${iso}|${p}`) ? 'Realizado — falta a N.E.' : freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : 'Realizado com N.E.'}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
       </div>`);
   }
   const dows = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div class="cal-dow">${d}</div>`).join('');
