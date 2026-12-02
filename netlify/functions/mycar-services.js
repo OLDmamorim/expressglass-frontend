@@ -251,9 +251,11 @@ exports.handler = async (event) => {
         `status = $1`, `updated_at = NOW()`, `viewed_at = COALESCE(viewed_at, NOW())`,
         // O dia em que ficou realizado (faturar depois não o muda); volta a
         // vazio se o serviço regressar a pendente/encomendado.
-        `realizado_at = CASE WHEN $1 IN ('realizado', 'faturado') THEN COALESCE(realizado_at, NOW())
-                             WHEN $1 IN ('pendente', 'encomendado') THEN NULL
-                             ELSE realizado_at END`,
+        // (decidido aqui e não em SQL: o $1 numa CASE dava tipos diferentes
+        // ao Postgres — varchar e text — e o UPDATE falhava)
+        ['realizado', 'faturado'].includes(status) ? `realizado_at = COALESCE(realizado_at, NOW())`
+          : ['pendente', 'encomendado'].includes(status) ? `realizado_at = NULL`
+          : `realizado_at = realizado_at`,
         // Mudado à mão no mural: a agenda deixa de o poder desfazer
         `realizado_appt_id = NULL`, `status_antes_agenda = NULL`,
       ];
