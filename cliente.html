@@ -143,6 +143,76 @@
       dl.info { grid-template-columns: 112px 1fr; }
     }
     .cal-empty-month { display: none; }
+
+    /* ── Visual: faixa azul no topo, cartões com cor, secções com acento ── */
+    body { background: linear-gradient(180deg, #0b2d64 0, #1a4a8f 240px, #eaf0f8 240px, #f2f5fa 100%) no-repeat, #f2f5fa; }
+    .hero { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; color: #fff; margin: 4px 0 16px; }
+    .hero-title { flex: 1; min-width: 220px; }
+    .hero h1 { font-family: 'Poppins', sans-serif; font-size: 1.45rem; font-weight: 600; letter-spacing: -.01em; margin-bottom: 3px; }
+    .hero .live { color: rgba(255,255,255,.78); }
+    .hero .live i { background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.25); }
+    .hero .live.off { color: #fecaca; }
+    .hero .live.off i { background: #f87171; box-shadow: 0 0 0 3px rgba(248,113,113,.25); }
+    .btn-excel { background: #16a34a; border: 0; color: #fff; padding: 10px 16px; box-shadow: 0 4px 12px rgba(22,163,74,.35); }
+    .btn-excel:hover { background: #15803d; }
+
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+    .kpi { background: #fff; border-radius: 14px; padding: 16px 18px; display: flex; align-items: center; gap: 14px; box-shadow: 0 6px 18px rgba(11,45,100,.12); border-top: 4px solid var(--c); }
+    .kpi-ico { width: 46px; height: 46px; border-radius: 12px; background: var(--cl); display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0; }
+    .kpi b { display: block; font-family: 'Poppins', sans-serif; font-size: 1.65rem; line-height: 1.1; color: var(--c); }
+    .kpi small { font-size: .82rem; font-weight: 600; color: var(--text-s); }
+    .kpi-pend { --c: #d97706; --cl: #fef3c7; }
+    .kpi-enc { --c: #6d28d9; --cl: #ede9fe; }
+    .kpi-done { --c: #16a34a; --cl: #dcfce7; }
+
+    .toolbar { margin-bottom: 20px; }
+    .search { border: 1px solid #d6deea; border-radius: 12px; padding: 13px 16px; font-size: .95rem; box-shadow: 0 2px 8px rgba(11,45,100,.06); }
+    .search:focus { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(11,45,100,.15); }
+
+    .section { border-radius: 14px; box-shadow: 0 4px 16px rgba(11,45,100,.08); border: 1px solid #e3e9f2; }
+    .section-head { padding: 14px 18px; background: linear-gradient(90deg, var(--sl) 0, #fff 60%); border-bottom: 1px solid #e3e9f2; }
+    .sec-ico { width: 32px; height: 32px; border-radius: 9px; background: var(--sc); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .95rem; }
+    .section-head h2 { font-size: 1.08rem; }
+    .section .count { background: var(--sc); color: #fff; }
+    .sec-done { --sc: #16a34a; --sl: #ecfdf3; }
+    .sec-pend { --sc: #d97706; --sl: #fff7e6; }
+    .month-nav button { border-color: #d6deea; }
+    .month-nav .btn-today { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .month-nav .btn-today:hover { background: var(--blue-d); }
+    .month-label { font-family: 'Poppins', sans-serif; font-weight: 600; color: var(--blue); }
+
+    .cal-dow { background: #f4f7fb; color: #51607a; border-bottom: 1px solid #e3e9f2; }
+    .cal-day { border-right: 1px solid #edf1f6; border-bottom: 1px solid #edf1f6; }
+    .cal-day.weekend { background: #f8fafd; }
+    .cal-day.out { background: #f3f5f8; }
+    .cal-day.today { background: #fff5f4; box-shadow: inset 0 0 0 2px rgba(225,37,27,.35); }
+    .cal-plate { background: linear-gradient(90deg, #dcfce7, #effdf4); border-left: 3px solid #16a34a; color: #14532d; padding: 4px 7px; box-shadow: 0 1px 2px rgba(22,163,74,.15); }
+    .cal-plate:hover { background: #bbf7d0; }
+    .cal-plate.fresh { border-left-color: #14532d; }
+
+    table.pend th { background: #f4f7fb; color: #51607a; border-bottom: 1px solid #e3e9f2; }
+    table.pend tbody tr:nth-child(even) { background: #fafbfd; }
+    table.pend tbody tr:hover { background: #eef4ff; }
+    table.pend td { border-bottom: 1px solid #eef1f5; }
+    /* Matrícula com a faixa azul das chapas portuguesas */
+    .plate { background: #fff; border: 1.5px solid #1f2937; color: #111827; padding: 2px 8px 2px 13px; box-shadow: inset 6px 0 0 #1d4ed8; border-radius: 4px; }
+    .modal-head .plate { border-color: #fff; }
+    .badge { padding: 4px 10px; }
+    .badge.pendente, .badge.encomendado { display: inline-flex; align-items: center; gap: 5px; }
+    .badge.pendente::before, .badge.encomendado::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge.encomendado { color: #6d28d9; }
+
+    @media (max-width: 720px) {
+      body { background: linear-gradient(180deg, #0b2d64 0, #1a4a8f 200px, #eaf0f8 200px, #f2f5fa 100%) no-repeat, #f2f5fa; }
+      .hero h1 { font-size: 1.2rem; }
+      .btn-excel { width: 100%; }
+      .kpis { gap: 8px; }
+      .kpi { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+      .kpi-ico { width: 36px; height: 36px; font-size: 1.05rem; }
+      .kpi b { font-size: 1.3rem; }
+      .kpi small { font-size: .74rem; line-height: 1.2; }
+      .cal-day.weekend { background: #fff; }
+    }
   </style>
 </head>
 <body>
@@ -192,15 +262,21 @@
 
   <!-- Serviços -->
   <main class="main" id="appView" style="display:none">
+    <div class="hero">
+      <div class="hero-title">
+        <h1>Serviços Mycar Center</h1>
+        <span class="live ok" id="liveStatus"><i></i>A carregar…</span>
+      </div>
+      <button type="button" class="btn-excel" id="btnExcel" onclick="downloadExcel()">⬇️ Descarregar Excel</button>
+    </div>
+    <div class="kpis" id="chips"></div>
     <div class="toolbar">
-      <input class="search" id="search" type="search" placeholder="Procurar matrícula, WIP, FS ou N.E." oninput="render()">
-      <div class="chips" id="chips"></div>
-      <span class="live ok" id="liveStatus"><i></i>A carregar…</span>
-      <button type="button" class="btn-excel" id="btnExcel" onclick="downloadExcel()">⬇️ Excel</button>
+      <input class="search" id="search" type="search" placeholder="🔍  Procurar matrícula, WIP, FS ou N.E." oninput="render()">
     </div>
 
-    <section class="section">
+    <section class="section sec-done">
       <div class="section-head">
+        <span class="sec-ico">✓</span>
         <h2>Realizados</h2>
         <span class="count" id="countMonth">0</span>
         <div class="month-nav">
@@ -213,8 +289,9 @@
       <div id="calBody"></div>
     </section>
 
-    <section class="section">
+    <section class="section sec-pend">
       <div class="section-head">
+        <span class="sec-ico">⏳</span>
         <h2>Pendentes</h2>
         <span class="count" id="countPend">0</span>
       </div>
@@ -438,9 +515,9 @@ function renderChips() {
   const thisMonth = isoOf(new Date()).slice(0, 7);
   const doneMonth = realizados.filter(s => (s.realizado_em || '').startsWith(thisMonth)).length;
   document.getElementById('chips').innerHTML = `
-    <span class="chip">Pendentes <b>${pendentes.length}</b></span>
-    <span class="chip">Vidro encomendado <b>${enc}</b></span>
-    <span class="chip">Realizados este mês <b>${doneMonth}</b></span>`;
+    <div class="kpi kpi-pend"><span class="kpi-ico">⏳</span><div><b>${pendentes.length}</b><small>Pendentes</small></div></div>
+    <div class="kpi kpi-enc"><span class="kpi-ico">📦</span><div><b>${enc}</b><small>Vidro encomendado</small></div></div>
+    <div class="kpi kpi-done"><span class="kpi-ico">✅</span><div><b>${doneMonth}</b><small>Realizados este mês</small></div></div>`;
 }
 
 function estadoBadge(s) {
@@ -585,7 +662,7 @@ function renderCalendar(list) {
     const plates = (byDay[iso] || []).slice().sort();
     const out = d.getMonth() !== month.getMonth();
     cells.push(`
-      <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${plates.length ? '' : ' no-items'}">
+      <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${d.getDay() % 6 === 0 ? ' weekend' : ''}${plates.length ? '' : ' no-items'}">
         <span class="cal-num">${d.getDate()}</span>
         <span class="cal-dayname">${esc(weekday(iso))}</span>
         ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}" title="${freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : ''}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
