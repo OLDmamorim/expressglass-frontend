@@ -12,6 +12,7 @@ const { normalizePlate, parseValor } = require('./mycar-quote');
 // Desde 26/11/2026 também chegam como "Envio de NE´s", de orcamentacao@
 // mycarcenter.pt: o corpo só lista as matrículas e a N.E. vem no PDF.
 const DEFAULT_SENDERS = ['gestao.mcc@grupojap.pt', 'orcamentacao@mycarcenter.pt'];
+const MYCAR_DOMAINS = ['@mycarcenter.pt', '@mycar.pt', '@grupojap.pt'];
 // E desde 27/11/2026 também "NES DATA DE SERVIÇO 26/11/2026" e "NE 27/11"
 // (sem isto, cada linha da tabela virava um serviço novo — duplicados).
 const SUBJECT_RX = /notas?\s+de\s+encomenda|envio\s+de\s+n\.?\s*e\.?\s*[´'`’]?\s*s\b|(?:^|[\s:])n\.?\s*e\.?\s*[´'`’]?\s*s?\s+(?:data\s+de\s+servi|\d{1,2}\s*\/\s*\d{1,2}\b)/i;
@@ -35,9 +36,13 @@ function senderAddresses(email = {}) {
 function isNotaEncomendaEmail(email = {}, senders = DEFAULT_SENDERS) {
   if (!SUBJECT_RX.test(String(email.subject || ''))) return false;
   const from = senderAddresses(email);
-  if (from.length === 0 || from.some(a => senders.includes(a))) return true;
+  // Qualquer endereço da MyCar / Grupo JAP serve (as N.E. de 27/11/2026
+  // vinham de outro endereço e passavam por pedidos)
+  const list = [...senders, ...MYCAR_DOMAINS];
+  const matches = a => list.some(s => (s.startsWith('@') ? a.endsWith(s) : a === s));
+  if (from.length === 0 || from.some(matches)) return true;
   const body = `${email.text || ''}\n${email.html || ''}`.toLowerCase();
-  return senders.some(s => body.includes(s));
+  return list.some(s => body.includes(s));
 }
 
 function cleanCell(value) {

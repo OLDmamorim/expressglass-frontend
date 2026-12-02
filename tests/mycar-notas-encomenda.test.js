@@ -48,6 +48,12 @@ test('os assuntos novos das N.E. (27/11/2026) também são notas, não pedidos',
   assert.equal(isNotaEncomendaEmail(email({ subject: 'RE: BT-39-FB / WIP 59544' })), false);
   assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: Renault 5 - pedido 12/11' })), false);
   assert.equal(isNotaEncomendaEmail(email({ subject: 'One 12/11 Clio' })), false);
+  // Reencaminhada por paredes@, vinda de outro endereço da MyCar
+  assert.equal(isNotaEncomendaEmail(email({
+    subject: 'FW: NES DATA DE SERVIÇO 26/11/2026',
+    from: { value: [{ address: 'paredes@expressglass.pt' }] },
+    html: '<p>De: Contabilidade &lt;contabilidade@mycarcenter.pt&gt;</p>',
+  })), true);
 });
 
 test('aceita a nota reencaminhada por paredes@ com a MyCar no cabeçalho citado', () => {
