@@ -16,6 +16,12 @@
   Pragma: no-cache
   Expires: 0
 
+# cliente.html (EG Agenda - Cliente) — idem
+/cliente.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+
 # Ficheiros JS e CSS — cache de 1 dia (o ?v= força atualização quando muda)
 /*.js
   Cache-Control: public, max-age=86400

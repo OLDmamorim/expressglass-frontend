@@ -244,7 +244,14 @@ exports.handler = async (event) => {
         return { statusCode: 400, headers, body: JSON.stringify({ success: false, error: 'Status inválido' }) };
       }
 
-      const setClauses = [`status = $1`, `updated_at = NOW()`, `viewed_at = COALESCE(viewed_at, NOW())`];
+      const setClauses = [
+        `status = $1`, `updated_at = NOW()`, `viewed_at = COALESCE(viewed_at, NOW())`,
+        // O dia em que ficou realizado (faturar depois não o muda); volta a
+        // vazio se o serviço regressar a pendente/encomendado.
+        `realizado_at = CASE WHEN $1 IN ('realizado', 'faturado') THEN COALESCE(realizado_at, NOW())
+                             WHEN $1 IN ('pendente', 'encomendado') THEN NULL
+                             ELSE realizado_at END`,
+      ];
       const params = [status];
       let idx = 2;
 

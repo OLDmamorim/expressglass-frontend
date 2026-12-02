@@ -240,6 +240,21 @@ async function ensureNotasTables(client) {
   // De onde veio o serviço: 'requisicao' = criado a partir da Nota de
   // Encomenda (o pedido não chegou por email), para o mural o assinalar.
   await client.query(`ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS origem VARCHAR(30)`);
+  // Quando o serviço passou a realizado (o calendário do acesso de cliente).
+  // Os antigos ficam com o dia em que a agenda o deu como feito ou, sem isso,
+  // com a última alteração.
+  await client.query(`ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS realizado_at TIMESTAMP`);
+  await client.query(`
+    UPDATE mycar_services ms
+       SET realizado_at = COALESCE(
+             (SELECT MIN(a.date)::timestamp
+                FROM appointments a
+               WHERE a.executed IS TRUE
+                 AND REGEXP_REPLACE(UPPER(a.plate), '[^A-Z0-9]', '', 'g')
+                   = REGEXP_REPLACE(UPPER(ms.matricula), '[^A-Z0-9]', '', 'g')
+                 AND a.date >= COALESCE(ms.email_received_at, ms.created_at)::date),
+             ms.updated_at, ms.created_at)
+     WHERE ms.realizado_at IS NULL AND ms.status IN ('realizado', 'faturado')`);
   await client.query(`
     UPDATE mycar_services SET origem = 'requisicao'
      WHERE origem IS NULL AND historico LIKE '%Criado a partir da Nota de Encomenda%'`);
@@ -271,8 +286,9 @@ async function createServiceFromRow(client, row, email, { portalId = null, stamp
     `INSERT INTO mycar_services
        (matricula, data_servico, descricao, valor, status, car, work_type,
         email_from, email_subject, email_received_at, portal_id, notas, historico,
-        origem, images_checked_at, glasses_checked_at)
-     VALUES ($1, $2, $3, $4, 'realizado', $5, $6, $7, $8, $9, $10, $11, $12, 'requisicao', NOW(), NOW())
+        origem, images_checked_at, glasses_checked_at, realizado_at)
+     VALUES ($1, $2, $3, $4, 'realizado', $5, $6, $7, $8, $9, $10, $11, $12, 'requisicao', NOW(), NOW(),
+             COALESCE($2::date::timestamp, $9::timestamp, NOW()))
      RETURNING id, matricula, valor, status, notas, nota_encomenda`,
     [row.matricula, row.data, row.servico, row.valor, row.viatura,
      /repara/i.test(row.servico || '') ? 'reparacao' : null,

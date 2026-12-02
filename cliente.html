@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EG Agenda - Cliente</title>
+  <meta name="theme-color" content="#0b2d64">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --blue: #0b2d64; --blue-d: #071e45; --red: #e1251b; --navy-l: #eef2f8;
+      --green: #16a34a; --green-l: #dcfce7; --orange: #d97706; --orange-l: #fef3c7;
+      --violet: #6366f1; --violet-l: #ede9fe;
+      --gray: #6b7280; --border: #e5e7eb; --text: #111827; --text-s: #374151;
+      --radius: 8px; --shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    body { font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f4f6f9; color: var(--text); min-height: 100vh; }
+    button, input { font: inherit; }
+
+    .header { background: var(--blue); border-bottom: 3px solid var(--red); color: #fff; padding: 0 20px; height: 60px; display: flex; align-items: center; gap: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.2); position: sticky; top: 0; z-index: 50; }
+    .header-logo { height: 34px; background: #fff; padding: 5px 10px; border-radius: 6px; }
+    .header-title { font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 1.05rem; flex: 1; line-height: 1.15; }
+    .header-title small { display: block; font-family: 'Figtree', sans-serif; font-weight: 500; font-size: .74rem; opacity: .75; }
+    .btn-ghost { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); color: #fff; padding: 7px 13px; border-radius: 6px; cursor: pointer; font-size: .85rem; }
+    .btn-ghost:hover { background: rgba(255,255,255,.22); }
+
+    /* ── Entrar / registar ── */
+    .auth-wrap { min-height: calc(100vh - 60px); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+    .auth-card { background: #fff; width: 100%; max-width: 400px; border-radius: 14px; box-shadow: 0 8px 30px rgba(11,45,100,.12); overflow: hidden; }
+    .auth-tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .auth-tabs button { flex: 1; background: none; border: 0; padding: 14px; font-weight: 700; color: var(--gray); cursor: pointer; border-bottom: 3px solid transparent; }
+    .auth-tabs button.active { color: var(--blue); border-bottom-color: var(--red); }
+    .auth-body { padding: 24px; }
+    .auth-body h2 { font-family: 'Poppins', sans-serif; font-size: 1.15rem; color: var(--blue); margin-bottom: 6px; }
+    .auth-body p.hint { font-size: .86rem; color: var(--gray); margin-bottom: 18px; line-height: 1.45; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: .8rem; font-weight: 700; color: var(--text-s); margin-bottom: 5px; }
+    .field input { width: 100%; padding: 11px 12px; border: 1px solid #d1d5db; border-radius: var(--radius); font-size: .95rem; }
+    .field input:focus { outline: 2px solid rgba(11,45,100,.25); border-color: var(--blue); }
+    .btn-primary { width: 100%; background: var(--blue); color: #fff; border: 0; padding: 12px; border-radius: var(--radius); font-weight: 700; font-size: .95rem; cursor: pointer; }
+    .btn-primary:hover { background: var(--blue-d); }
+    .btn-primary:disabled { opacity: .6; cursor: default; }
+    .link-btn { background: none; border: 0; color: var(--blue); font-weight: 600; font-size: .85rem; cursor: pointer; margin-top: 14px; text-decoration: underline; }
+    .msg { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius); font-size: .87rem; line-height: 1.4; display: none; }
+    .msg.show { display: block; }
+    .msg.error { background: #fee2e2; color: #991b1b; }
+    .msg.ok { background: var(--green-l); color: #166534; }
+
+    /* ── Conteúdo ── */
+    .main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 40px; }
+    .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+    .search { flex: 1; min-width: 200px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: var(--radius); background: #fff; font-size: .92rem; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-size: .82rem; color: var(--text-s); }
+    .chip b { color: var(--blue); }
+
+    .section { background: #fff; border-radius: 12px; box-shadow: var(--shadow); margin-bottom: 22px; overflow: hidden; }
+    .section-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .section-head h2 { font-family: 'Poppins', sans-serif; font-size: 1.02rem; color: var(--blue); flex: 1; }
+    .count { background: var(--navy-l); color: var(--blue); font-weight: 700; font-size: .78rem; padding: 3px 9px; border-radius: 999px; }
+
+    table.pend { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    table.pend th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--gray); padding: 10px 14px; background: #f9fafb; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.pend td { padding: 11px 14px; border-bottom: 1px solid #f1f2f4; vertical-align: middle; }
+    table.pend tbody tr { cursor: pointer; }
+    table.pend tbody tr:hover { background: #f8fafc; }
+    .plate { display: inline-block; font-family: 'Poppins', sans-serif; font-weight: 700; font-size: .82rem; letter-spacing: .03em; background: #fff; border: 1.5px solid var(--blue); color: var(--blue); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+    .badge { display: inline-block; font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .badge.pendente { background: var(--orange-l); color: var(--orange); }
+    .badge.encomendado { background: var(--violet-l); color: var(--violet); }
+    .badge.agendado { background: var(--navy-l); color: var(--blue); }
+    .muted { color: var(--gray); }
+    .empty { padding: 26px; text-align: center; color: var(--gray); font-size: .9rem; }
+
+    /* Calendário dos realizados */
+    .month-nav { display: flex; align-items: center; gap: 6px; }
+    .month-nav button { background: #fff; border: 1px solid var(--border); border-radius: 6px; width: 34px; height: 32px; cursor: pointer; font-size: 1rem; color: var(--blue); }
+    .month-nav button:hover { background: var(--navy-l); }
+    .month-label { font-weight: 700; min-width: 140px; text-align: center; color: var(--text); }
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .cal-dow { font-size: .72rem; font-weight: 700; text-transform: uppercase; color: var(--gray); padding: 8px; text-align: center; background: #f9fafb; border-bottom: 1px solid var(--border); }
+    .cal-day { min-height: 104px; border-right: 1px solid #f1f2f4; border-bottom: 1px solid #f1f2f4; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .cal-day:nth-child(7n) { border-right: 0; }
+    .cal-day.out { background: #fafafa; }
+    .cal-day.out .cal-num { color: #c4c8ce; }
+    .cal-day.today .cal-num { background: var(--red); color: #fff; }
+    .cal-num { font-size: .78rem; font-weight: 700; color: var(--text-s); width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+    .cal-dayname { display: none; }
+    .cal-plate { border: 0; background: var(--green-l); color: #166534; font-family: 'Poppins', sans-serif; font-weight: 700; font-size: .74rem; letter-spacing: .03em; padding: 3px 6px; border-radius: 5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cal-plate:hover { background: #bbf7d0; }
+
+    /* Detalhe */
+    .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+    .overlay.show { display: flex; }
+    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+    .modal-head { background: var(--blue); border-bottom: 3px solid var(--red); color: #fff; padding: 16px 18px; display: flex; align-items: center; gap: 10px; border-radius: 14px 14px 0 0; }
+    .modal-head .plate { background: #fff; border-color: #fff; font-size: .95rem; }
+    .modal-head .car { flex: 1; font-size: .86rem; opacity: .9; }
+    .modal-close { background: none; border: 0; color: #fff; font-size: 1.5rem; cursor: pointer; line-height: 1; }
+    .svc { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .svc:last-child { border-bottom: 0; }
+    .svc-title { font-weight: 700; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    dl.info { display: grid; grid-template-columns: 130px 1fr; row-gap: 7px; font-size: .88rem; }
+    dl.info dt { color: var(--gray); }
+    dl.info dd { font-weight: 600; word-break: break-word; }
+
+    @media (max-width: 720px) {
+      .header { padding: 0 12px; gap: 10px; }
+      .header-logo { height: 26px; }
+      .header-title { font-size: .95rem; }
+      .pend .col-hide { display: none; }
+      .month-nav { width: 100%; justify-content: space-between; }
+      .chips { width: 100%; }
+      table.pend th, table.pend td { padding: 10px 10px; }
+      /* No telemóvel o calendário passa a lista dos dias com serviços */
+      .cal { display: block; }
+      .cal-dow, .cal-day.out, .cal-day.no-items { display: none; }
+      .cal-day { min-height: 0; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; padding: 10px 14px; gap: 6px; }
+      .cal-dayname { display: inline; font-size: .82rem; color: var(--text-s); font-weight: 600; margin-right: 4px; min-width: 120px; }
+      .cal-num { display: none; }
+      .cal-empty-month { display: block !important; }
+      dl.info { grid-template-columns: 112px 1fr; }
+    }
+    .cal-empty-month { display: none; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <img src="expressglass-logo.png" alt="ExpressGlass" class="header-logo" onerror="this.style.display='none'">
+    <div class="header-title">EG Agenda - Cliente<small id="headerSub">Mycar Center</small></div>
+    <button class="btn-ghost" id="btnLogout" style="display:none" onclick="logout()">Sair</button>
+  </header>
+
+  <!-- Entrar / registar / password -->
+  <div class="auth-wrap" id="authView" style="display:none">
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button type="button" id="tabLogin" class="active" onclick="showAuth('login')">Entrar</button>
+        <button type="button" id="tabRegister" onclick="showAuth('register')">Pedir acesso</button>
+      </div>
+
+      <form class="auth-body" id="formLogin" onsubmit="doLogin(event)">
+        <h2>Entrar</h2>
+        <p class="hint">Serviços pendentes e realizados da Mycar.</p>
+        <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" autocomplete="current-password" required></div>
+        <button class="btn-primary" type="submit">Entrar</button>
+        <button class="link-btn" type="button" onclick="showAuth('reset')">Esqueci a password</button>
+        <div class="msg" id="msgLogin"></div>
+      </form>
+
+      <form class="auth-body" id="formRegister" onsubmit="doRegister(event)" style="display:none">
+        <h2>Pedir acesso</h2>
+        <p class="hint">Use o seu email da Mycar. A password chega logo a seguir, por email.</p>
+        <div class="field"><label for="regName">Nome</label><input id="regName" type="text" autocomplete="name" maxlength="120" required></div>
+        <div class="field"><label for="regEmail">Email da Mycar</label><input id="regEmail" type="email" autocomplete="email" required></div>
+        <button class="btn-primary" type="submit">Criar acesso</button>
+        <div class="msg" id="msgRegister"></div>
+      </form>
+
+      <form class="auth-body" id="formReset" onsubmit="doReset(event)" style="display:none">
+        <h2>Nova password</h2>
+        <p class="hint">Enviamos uma nova password para o seu email.</p>
+        <div class="field"><label for="resetEmail">Email</label><input id="resetEmail" type="email" autocomplete="email" required></div>
+        <button class="btn-primary" type="submit">Enviar nova password</button>
+        <button class="link-btn" type="button" onclick="showAuth('login')">Voltar</button>
+        <div class="msg" id="msgReset"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Serviços -->
+  <main class="main" id="appView" style="display:none">
+    <div class="toolbar">
+      <input class="search" id="search" type="search" placeholder="Procurar matrícula, WIP, FS ou N.E." oninput="render()">
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Pendentes</h2>
+        <span class="count" id="countPend">0</span>
+      </div>
+      <div id="pendBody"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Realizados</h2>
+        <span class="count" id="countMonth">0</span>
+        <div class="month-nav">
+          <button type="button" onclick="moveMonth(-1)" aria-label="Mês anterior">‹</button>
+          <span class="month-label" id="monthLabel"></span>
+          <button type="button" onclick="moveMonth(1)" aria-label="Mês seguinte">›</button>
+        </div>
+      </div>
+      <div id="calBody"></div>
+    </section>
+  </main>
+
+  <div class="overlay" id="detail" onclick="if (event.target === this) closeDetail()">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <span class="plate" id="detPlate"></span>
+        <span class="car" id="detCar"></span>
+        <button class="modal-close" type="button" onclick="closeDetail()" aria-label="Fechar">×</button>
+      </div>
+      <div id="detBody"></div>
+    </div>
+  </div>
+
+<script>
+const API = '/.netlify/functions/cliente';
+const TOKEN_KEY = 'eg_cliente_token';
+let pendentes = [];
+let realizados = [];
+let month = startOfMonth(new Date());
+
+function getToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (_e) { return null; } }
+function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (_e) {} }
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+function isoOf(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function fmtDate(iso) { if (!iso) return '—'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; }
+function fmtShort(iso) { if (!iso) return ''; const [, m, d] = iso.split('-'); return `${d}/${m}`; }
+function fmtEuro(v) { return v == null ? '—' : v.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' }); }
+function weekday(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit' }); }
+
+function showMsg(id, text, kind) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = `msg show ${kind}`;
+}
+
+async function post(body) {
+  const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let json = {};
+  try { json = await res.json(); } catch (_e) { json = { success: false, error: 'Erro do servidor. Tente mais tarde.' }; }
+  return json;
+}
+
+function showAuth(which) {
+  document.getElementById('authView').style.display = 'flex';
+  document.getElementById('appView').style.display = 'none';
+  document.getElementById('btnLogout').style.display = 'none';
+  document.getElementById('formLogin').style.display = which === 'login' ? '' : 'none';
+  document.getElementById('formRegister').style.display = which === 'register' ? '' : 'none';
+  document.getElementById('formReset').style.display = which === 'reset' ? '' : 'none';
+  document.getElementById('tabLogin').classList.toggle('active', which !== 'register');
+  document.getElementById('tabRegister').classList.toggle('active', which === 'register');
+  const focus = { login: 'loginEmail', register: 'regName', reset: 'resetEmail' }[which];
+  setTimeout(() => document.getElementById(focus)?.focus(), 0);
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  const btn = e.submitter || e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  const r = await post({ action: 'login', email: document.getElementById('loginEmail').value, password: document.getElementById('loginPass').value });
+  btn.disabled = false;
+  if (!r.success) { showMsg('msgLogin', r.error || 'Não foi possível entrar.', 'error'); return; }
+  setToken(r.token);
+  document.getElementById('loginPass').value = '';
+  load();
+}
+
+async function doRegister(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  const email = document.getElementById('regEmail').value;
+  const r = await post({ action: 'register', name: document.getElementById('regName').value, email });
+  btn.disabled = false;
+  if (!r.success) { showMsg('msgRegister', r.error || 'Não foi possível criar o acesso.', 'error'); return; }
+  showAuth('login');
+  document.getElementById('loginEmail').value = email;
+  showMsg('msgLogin', r.message || 'Acesso criado. Veja o seu email.', 'ok');
+  setTimeout(() => document.getElementById('loginPass').focus(), 0);
+}
+
+async function doReset(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true;
+  const r = await post({ action: 'reset', email: document.getElementById('resetEmail').value });
+  btn.disabled = false;
+  showMsg('msgReset', r.message || r.error || 'Pedido enviado.', r.success ? 'ok' : 'error');
+}
+
+function logout() {
+  setToken(null);
+  pendentes = []; realizados = [];
+  showAuth('login');
+}
+
+async function load() {
+  const token = getToken();
+  if (!token) { showAuth(/registo/i.test(location.search + location.hash) ? 'register' : 'login'); return; }
+  let json;
+  try {
+    const res = await fetch(API, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) { logout(); return; }
+    json = await res.json();
+  } catch (_e) {
+    json = { success: false };
+  }
+  if (!json.success) {
+    showAuth('login');
+    showMsg('msgLogin', json.error || 'Não foi possível carregar os serviços.', 'error');
+    return;
+  }
+  pendentes = json.pendentes || [];
+  realizados = json.realizados || [];
+  document.getElementById('authView').style.display = 'none';
+  document.getElementById('appView').style.display = '';
+  document.getElementById('btnLogout').style.display = '';
+  if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+  render();
+}
+
+function matches(s, q) {
+  if (!q) return true;
+  const plain = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const needle = plain(q);
+  if (!needle) return true;
+  return [s.matricula, s.wip, s.fs, s.ne, s.eurocode].some(v => plain(v).includes(needle));
+}
+
+function render() {
+  const q = document.getElementById('search').value.trim();
+  const pend = pendentes.filter(s => matches(s, q));
+  const done = realizados.filter(s => matches(s, q));
+  renderPendentes(pend);
+  renderCalendar(done);
+  renderChips();
+}
+
+function renderChips() {
+  const enc = pendentes.filter(s => s.estado === 'encomendado').length;
+  const thisMonth = isoOf(new Date()).slice(0, 7);
+  const doneMonth = realizados.filter(s => (s.realizado_em || '').startsWith(thisMonth)).length;
+  document.getElementById('chips').innerHTML = `
+    <span class="chip">Pendentes <b>${pendentes.length}</b></span>
+    <span class="chip">Vidro encomendado <b>${enc}</b></span>
+    <span class="chip">Realizados este mês <b>${doneMonth}</b></span>`;
+}
+
+function estadoBadge(s) {
+  const badge = `<span class="badge ${esc(s.estado)}">${esc(s.estado_label)}</span>`;
+  return s.agendado_para ? `${badge} <span class="badge agendado">📅 ${fmtShort(s.agendado_para)}</span>` : badge;
+}
+
+function renderPendentes(list) {
+  document.getElementById('countPend').textContent = list.length;
+  const el = document.getElementById('pendBody');
+  if (!list.length) { el.innerHTML = '<div class="empty">Sem serviços pendentes.</div>'; return; }
+  el.innerHTML = `
+    <table class="pend">
+      <thead><tr>
+        <th>Matrícula</th><th class="col-hide">Viatura</th><th class="col-hide">Serviço</th>
+        <th class="col-hide">WIP</th><th>Aberto</th><th>Estado</th>
+      </tr></thead>
+      <tbody>
+        ${list.map(s => `
+          <tr onclick="openDetail('${esc(s.matricula)}', 'pend')">
+            <td><span class="plate">${esc(s.matricula)}</span></td>
+            <td class="col-hide">${esc(s.viatura || '—')}</td>
+            <td class="col-hide">${esc(s.servico || '—')}</td>
+            <td class="col-hide">${esc(s.wip || '—')}</td>
+            <td>${fmtDate(s.aberto_em)}</td>
+            <td>${estadoBadge(s)}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function moveMonth(delta) {
+  month = new Date(month.getFullYear(), month.getMonth() + delta, 1);
+  render();
+}
+
+function renderCalendar(list) {
+  const name = month.toLocaleDateString('pt-PT', { month: 'long' });
+  document.getElementById('monthLabel').textContent = `${name.charAt(0).toUpperCase()}${name.slice(1)} ${month.getFullYear()}`;
+
+  // Uma matrícula por dia, mesmo com vários vidros
+  const byDay = {};
+  for (const s of list) {
+    if (!s.realizado_em) continue;
+    const day = (byDay[s.realizado_em] = byDay[s.realizado_em] || []);
+    if (!day.includes(s.matricula)) day.push(s.matricula);
+  }
+  const prefix = isoOf(month).slice(0, 7);
+  const monthTotal = Object.entries(byDay).filter(([d]) => d.startsWith(prefix)).reduce((n, [, p]) => n + p.length, 0);
+  document.getElementById('countMonth').textContent = monthTotal;
+
+  const first = new Date(month);
+  const offset = (first.getDay() + 6) % 7; // segunda-feira primeiro
+  const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
+  const today = isoOf(new Date());
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const totalCells = Math.ceil((offset + daysInMonth) / 7) * 7; // semanas completas
+  const cells = [];
+  for (let i = 0; i < totalCells; i += 1) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const iso = isoOf(d);
+    const plates = (byDay[iso] || []).slice().sort();
+    const out = d.getMonth() !== month.getMonth();
+    cells.push(`
+      <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${plates.length ? '' : ' no-items'}">
+        <span class="cal-num">${d.getDate()}</span>
+        <span class="cal-dayname">${esc(weekday(iso))}</span>
+        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
+      </div>`);
+  }
+  const dows = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div class="cal-dow">${d}</div>`).join('');
+  document.getElementById('calBody').innerHTML = `
+    <div class="cal">${dows}${cells.join('')}</div>
+    ${monthTotal ? '' : '<div class="empty cal-empty-month">Sem serviços realizados neste mês.</div>'}`;
+}
+
+function openDetail(plate, kind, day) {
+  const source = kind === 'pend' ? pendentes : realizados;
+  const items = source.filter(s => s.matricula === plate && (!day || s.realizado_em === day));
+  if (!items.length) return;
+  document.getElementById('detPlate').textContent = plate;
+  document.getElementById('detCar').textContent = items.find(s => s.viatura)?.viatura || '';
+  document.getElementById('detBody').innerHTML = items.map(s => `
+    <div class="svc">
+      <div class="svc-title">${esc(s.servico || 'Serviço')} ${kind === 'pend' ? estadoBadge(s) : '<span class="badge" style="background:var(--green-l);color:#166534">Realizado</span>'}</div>
+      <dl class="info">
+        <dt>WIP</dt><dd>${esc(s.wip || '—')}</dd>
+        <dt>Cotação</dt><dd>${fmtEuro(s.cotacao)}</dd>
+        <dt>Eurocode</dt><dd>${esc(s.eurocode || '—')}</dd>
+        <dt>Dia da abertura</dt><dd>${fmtDate(s.aberto_em)}</dd>
+        <dt>Dia da realização</dt><dd>${s.realizado_em ? fmtDate(s.realizado_em) : (s.agendado_para ? `Agendado para ${fmtDate(s.agendado_para)}` : '—')}</dd>
+        <dt>Nº da FS</dt><dd>${esc(s.fs || '—')}</dd>
+        <dt>Nº da N.E.</dt><dd>${esc(s.ne || '—')}</dd>
+      </dl>
+    </div>`).join('');
+  document.getElementById('detail').classList.add('show');
+}
+
+function closeDetail() { document.getElementById('detail').classList.remove('show'); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+
+load();
+</script>
+</body>
+</html>

@@ -65,6 +65,10 @@ exports.handler = async (event) => {
     if (user.account_status !== 'active') {
       return { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'Conta ainda não ativada' }) };
     }
+    // Uma conta que passou a cliente perde a sessão das equipas
+    if (user.role === 'cliente') {
+      return { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'Conta de cliente' }) };
+    }
 
     // Coordenador E Comercial: buscar portais atribuídos
     let multiPortals = [];

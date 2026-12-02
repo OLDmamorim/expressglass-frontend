@@ -169,6 +169,12 @@ exports.handler = async (event) => {
       return { statusCode: 401, headers, body: JSON.stringify({ success: false, error: 'Credenciais inválidas' }) };
     }
 
+    // Contas de cliente (Mycar) só entram em /cliente.html, nunca na agenda
+    if (user.role === 'cliente') {
+      await auditLog({ user_id: user.id, username: user.username, action: 'login_failed', details: { reason: 'client_account' }, event });
+      return { statusCode: 403, headers, body: JSON.stringify({ success: false, error: 'Esta conta é de cliente: entre em EG Agenda - Cliente (/cliente.html).' }) };
+    }
+
     const tokenPayload = {
       userId: user.id,
       username: user.username,

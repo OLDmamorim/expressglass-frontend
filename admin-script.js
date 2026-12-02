@@ -611,7 +611,7 @@ function renderUsers() {
         : '<span style="color:#94a3b8;">sem email</span>'}</td>
       <td>${access}</td>
       <td>${escapeUserHtml(user.portalName || '-')}</td>
-      <td><span class="badge ${escapeUserHtml(user.role)}">${user.role === 'admin' ? 'Admin' : user.role === 'coordenador' ? 'Coordenador' : user.role === 'comercial' ? 'Comercial' : 'Técnico'}</span></td>
+      <td><span class="badge ${escapeUserHtml(user.role)}">${user.role === 'admin' ? 'Admin' : user.role === 'coordenador' ? 'Coordenador' : user.role === 'comercial' ? 'Comercial' : user.role === 'cliente' ? 'Cliente Mycar' : 'Técnico'}</span></td>
       <td class="table-actions">
         ${pending ? `<button class="btn-secondary" onclick="resendUserInvite(${user.id})">Reenviar</button>` : ''}
         <button class="btn-edit" onclick="editUser(${user.id})">Editar</button>
@@ -1089,8 +1089,9 @@ function togglePortalSelect() {
   const consultableGroup = document.getElementById('consultablePortalGroup');
   const portalSelect = document.getElementById('userPortal');
   
-  if (role === 'admin') {
+  if (role === 'admin' || role === 'cliente') {
     portalGroup.style.display = 'none';
+    if (document.getElementById('comercialPortalGroup')) document.getElementById('comercialPortalGroup').style.display = 'none';
     multiGroup.style.display = 'none';
     if (consultableGroup) consultableGroup.style.display = 'none';
     portalSelect.required = false;
