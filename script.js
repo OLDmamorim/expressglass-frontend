@@ -2059,7 +2059,10 @@ function applyBlockedDayOverlays() {
       '.bd-reason{font-size:10px;font-weight:700;color:#dc2626;background:#fff;border-radius:4px;padding:2px 5px;margin-top:2px;display:block;}',
       '.bd-lock{background:none;border:none;cursor:pointer;font-size:12px;padding:0 2px;opacity:.55;vertical-align:middle;}',
       '.bd-lock:hover{opacity:1;}',
-      '.td-blocked{background:repeating-linear-gradient(45deg,#fef2f2,#fef2f2 6px,#fee2e2 6px,#fee2e2 12px)!important;pointer-events:none!important;opacity:.65;}'
+      // A coluna não aceita serviços novos (o drop é recusado em onDropAppointment),
+      // mas os que lá estejam por engano têm de poder ser abertos, editados e arrastados para fora.
+      '.td-blocked{background:repeating-linear-gradient(45deg,#fef2f2,#fef2f2 6px,#fee2e2 6px,#fee2e2 12px)!important;}',
+      '.td-blocked .appointment{outline:2px dashed #dc2626;outline-offset:2px;}'
     ].join('');
     document.head.appendChild(s);
   }
