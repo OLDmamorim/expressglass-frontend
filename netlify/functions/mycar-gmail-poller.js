@@ -1418,11 +1418,29 @@ function searchNotasEncomenda(imap, days) {
     // Desde 27/11/2026 também "NES DATA DE SERVIÇO dd/mm/aaaa" e "NE dd/mm":
     // o 'NE' apanha mais assuntos, mas só se descarregam os que o
     // isNotaEncomendaEmail confirma pelo cabeçalho.
-    imap.search([['SINCE', since], ['OR', ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'envio']], ['SUBJECT', 'NE']]], (err, uids) => {
+    // (o Gmail procura palavras inteiras: "NE" não apanha "NES")
+    imap.search([['SINCE', since], ['OR', ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'envio']], ['OR', ['SUBJECT', 'NE'], ['SUBJECT', 'NES']]]], (err, uids) => {
       if (err) { reject(err); return; }
       resolve((uids || []).sort((a, b) => b - a));
     });
   });
+}
+
+// Cabeçalho RFC 2047 ("=?utf-8?B?...?=" / "=?iso-8859-1?Q?...?="), como vem
+// no assunto de um email com acentos.
+function decodeMimeWords(value) {
+  return String(value || '')
+    .replace(/\?=\s+=\?/g, '?==?') // palavras seguidas: sem o espaço entre elas
+    .replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi, (whole, charset, enc, text) => {
+      try {
+        const bytes = enc.toUpperCase() === 'B'
+          ? Buffer.from(text, 'base64')
+          : Buffer.from(text.replace(/_/g, ' ').replace(/=([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1');
+        return /utf-?8/i.test(charset) ? bytes.toString('utf8') : bytes.toString('latin1');
+      } catch (_e) {
+        return whole;
+      }
+    });
 }
 
 function fetchFullMessage(imap, uid) {
@@ -1482,8 +1500,9 @@ async function runNotasEncomendaSweep(client, days = NOTAS_SWEEP_DAYS, limit = N
             resolve({ subject: (h.subject && h.subject[0]) || '', attrs });
           });
         });
-        // Assunto codificado (=?utf-8?...) só se lê depois de descarregar
-        if (!/=\?/.test(header.subject) && !isNotaEncomendaEmail({ subject: header.subject })) continue;
+        // O assunto codificado (=?utf-8?...) descodifica-se já aqui: antes ia
+        // descarregar-se inteiro e gastava as leituras de cada execução.
+        if (!isNotaEncomendaEmail({ subject: decodeMimeWords(header.subject) })) continue;
         const headerKey = `ne:${buildMessageKey(extractThreadMeta({}, header.attrs, uid))}`;
         if (await wasMessageProcessed(client, headerKey)) continue;
         // Uma nota com linhas ainda sem serviço volta a ser lida, mas no máximo
