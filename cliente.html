@@ -81,6 +81,12 @@
     .month-nav { display: flex; align-items: center; gap: 6px; }
     .month-nav button { background: #fff; border: 1px solid var(--border); border-radius: 6px; width: 34px; height: 32px; cursor: pointer; font-size: 1rem; color: var(--blue); }
     .month-nav button:hover { background: var(--navy-l); }
+    .month-nav .btn-today { width: auto; padding: 0 12px; font-size: .84rem; font-weight: 700; }
+    .btn-excel { background: #fff; border: 1px solid #16a34a; color: #166534; font-weight: 700; font-size: .84rem; padding: 8px 14px; border-radius: var(--radius); cursor: pointer; white-space: nowrap; }
+    .btn-excel:hover { background: var(--green-l); }
+    .btn-excel:disabled { opacity: .6; cursor: default; }
+    .cal-day.today.flash { animation: todayFlash 1.2s ease-out 2; }
+    @keyframes todayFlash { 0% { background: #fee2e2; } 100% { background: transparent; } }
     .month-label { font-weight: 700; min-width: 140px; text-align: center; color: var(--text); }
     .cal { display: grid; grid-template-columns: repeat(7, 1fr); }
     .cal-dow { font-size: .72rem; font-weight: 700; text-transform: uppercase; color: var(--gray); padding: 8px; text-align: center; background: #f9fafb; border-bottom: 1px solid var(--border); }
@@ -190,6 +196,7 @@
       <input class="search" id="search" type="search" placeholder="Procurar matrícula, WIP, FS ou N.E." oninput="render()">
       <div class="chips" id="chips"></div>
       <span class="live ok" id="liveStatus"><i></i>A carregar…</span>
+      <button type="button" class="btn-excel" id="btnExcel" onclick="downloadExcel()">⬇️ Excel</button>
     </div>
 
     <section class="section">
@@ -200,6 +207,7 @@
           <button type="button" onclick="moveMonth(-1)" aria-label="Mês anterior">‹</button>
           <span class="month-label" id="monthLabel"></span>
           <button type="button" onclick="moveMonth(1)" aria-label="Mês seguinte">›</button>
+          <button type="button" class="btn-today" onclick="goToday()">Hoje</button>
         </div>
       </div>
       <div id="calBody"></div>
@@ -462,6 +470,84 @@ function renderPendentes(list) {
           </tr>`).join('')}
       </tbody>
     </table>`;
+}
+
+// Volta ao mês atual e assinala o dia de hoje
+function goToday() {
+  month = startOfMonth(new Date());
+  render();
+  const cell = document.querySelector('.cal-day.today');
+  if (cell) {
+    cell.classList.add('flash');
+    cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+// ── Excel: uma folha com os pendentes e outra com os realizados ───────────
+// (com a pesquisa aplicada, se houver). A biblioteca só carrega ao usar.
+let xlsxLoading = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxLoading) {
+    xlsxLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      s.onload = () => resolve(window.XLSX);
+      s.onerror = () => { xlsxLoading = null; reject(new Error('Não foi possível carregar o Excel')); };
+      document.head.appendChild(s);
+    });
+  }
+  return xlsxLoading;
+}
+
+function excelDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+async function downloadExcel() {
+  const btn = document.getElementById('btnExcel');
+  btn.disabled = true;
+  try {
+    const XLSX = await loadXlsx();
+    const q = document.getElementById('search').value.trim();
+    const pend = pendentes.filter(s => matches(s, q));
+    const done = realizados.filter(s => matches(s, q))
+      .slice().sort((a, b) => String(b.realizado_em).localeCompare(String(a.realizado_em)));
+    const pendRows = pend.map(s => ({
+      'Matrícula': s.matricula, 'Viatura': s.viatura || '', 'Serviço': s.servico || '', 'WIP': s.wip || '',
+      'Cotação (€)': s.cotacao == null ? '' : s.cotacao, 'Eurocode': s.eurocode || '',
+      'Aberto em': excelDate(s.aberto_em), 'Estado': s.estado_label || '',
+      'Agendado para': excelDate(s.agendado_para), 'Nº FS': s.fs || '', 'Nº N.E.': s.ne || '',
+    }));
+    const doneRows = done.map(s => ({
+      'Matrícula': s.matricula, 'Viatura': s.viatura || '', 'Serviço': s.servico || '', 'WIP': s.wip || '',
+      'Cotação (€)': s.cotacao == null ? '' : s.cotacao, 'Eurocode': s.eurocode || '',
+      'Aberto em': excelDate(s.aberto_em), 'Realizado em': excelDate(s.realizado_em),
+      'Nº FS': s.fs || '', 'Nº N.E.': s.ne || '',
+    }));
+    const sheet = (rows, headers) => {
+      const ws = XLSX.utils.json_to_sheet(rows, { header: headers, cellDates: true, dateNF: 'dd/mm/yyyy' });
+      ws['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 2, ...rows.map(r => String(r[h] instanceof Date ? '00/00/0000' : r[h] ?? '').length + 2)) }));
+      // Datas em dd/mm/aaaa e cotação com 2 casas
+      for (const key of Object.keys(ws)) {
+        const cell = ws[key];
+        if (!cell || key[0] === '!') continue;
+        if (cell.t === 'd') cell.z = 'dd/mm/yyyy';
+        if (cell.t === 'n') cell.z = '#,##0.00 €';
+      }
+      return ws;
+    };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet(pendRows, ['Matrícula', 'Viatura', 'Serviço', 'WIP', 'Cotação (€)', 'Eurocode', 'Aberto em', 'Estado', 'Agendado para', 'Nº FS', 'Nº N.E.']), 'Pendentes');
+    XLSX.utils.book_append_sheet(wb, sheet(doneRows, ['Matrícula', 'Viatura', 'Serviço', 'WIP', 'Cotação (€)', 'Eurocode', 'Aberto em', 'Realizado em', 'Nº FS', 'Nº N.E.']), 'Realizados');
+    XLSX.writeFile(wb, `Mycar-servicos-${isoOf(new Date())}.xlsx`, { cellDates: true });
+  } catch (e) {
+    alert(e.message || 'Não foi possível criar o Excel');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function moveMonth(delta) {
