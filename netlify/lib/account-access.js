@@ -89,6 +89,27 @@ async function runSchema(pool) {
   await pool.query("UPDATE users SET account_status = 'active' WHERE account_status IS NULL OR account_status = ''");
   await pool.query("ALTER TABLE users ALTER COLUMN account_status SET DEFAULT 'active'");
   await pool.query('ALTER TABLE users ALTER COLUMN account_status SET NOT NULL');
+  // O CHECK original de users.role não conhecia o perfil 'cliente' (acesso
+  // Mycar): o registo falhava com erro interno. Alarga-o uma vez; se algo
+  // correr mal, não deita abaixo o login das equipas.
+  await pool.query(`
+    DO $$
+    DECLARE c RECORD;
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'users'::regclass AND contype = 'c'
+                    AND pg_get_constraintdef(oid) ILIKE '%role%'
+                    AND pg_get_constraintdef(oid) NOT ILIKE '%cliente%') THEN
+        FOR c IN SELECT conname FROM pg_constraint
+                  WHERE conrelid = 'users'::regclass AND contype = 'c'
+                    AND pg_get_constraintdef(oid) ILIKE '%role%' LOOP
+          EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', c.conname);
+        END LOOP;
+        ALTER TABLE users ADD CONSTRAINT users_role_check
+          CHECK (role IN ('admin', 'user', 'coordenador', 'comercial', 'cliente')) NOT VALID;
+      END IF;
+    END $$;
+  `).catch(error => console.error('[account-access] role check', error.message));
   await pool.query(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique
     ON users (LOWER(email))
