@@ -216,7 +216,9 @@
 
 <script>
 const API = '/.netlify/functions/cliente';
-const TOKEN_KEY = 'eg_cliente_token';
+// ?admin: o administrador vê a página como a Mycar, com a sessão do painel
+const ADMIN_PREVIEW = /[?&]admin\b/.test(location.search);
+const TOKEN_KEY = ADMIN_PREVIEW ? 'eg_auth_token' : 'eg_cliente_token';
 let pendentes = [];
 let realizados = [];
 let month = startOfMonth(new Date());
@@ -297,6 +299,7 @@ async function doReset(e) {
 }
 
 function logout() {
+  if (ADMIN_PREVIEW) { location.href = '/admin.html'; return; }
   setToken(null);
   pendentes = []; realizados = [];
   showAuth('login');
@@ -304,11 +307,15 @@ function logout() {
 
 async function load() {
   const token = getToken();
+  if (ADMIN_PREVIEW && !token) { location.href = '/login.html'; return; }
   if (!token) { showAuth(/registo/i.test(location.search + location.hash) ? 'register' : 'login'); return; }
   let json;
   try {
     const res = await fetch(API, { headers: { Authorization: `Bearer ${token}` } });
-    if (res.status === 401) { logout(); return; }
+    if (res.status === 401) {
+      if (ADMIN_PREVIEW) { document.body.innerHTML = '<p style="padding:40px;text-align:center;font-family:sans-serif">Só administradores. <a href="/admin.html">Voltar ao painel</a></p>'; return; }
+      logout(); return;
+    }
     json = await res.json();
   } catch (_e) {
     json = { success: false };
@@ -323,7 +330,12 @@ async function load() {
   document.getElementById('authView').style.display = 'none';
   document.getElementById('appView').style.display = '';
   document.getElementById('btnLogout').style.display = '';
-  if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+  if (ADMIN_PREVIEW) {
+    document.getElementById('headerSub').textContent = 'Mycar Center · pré-visualização do admin';
+    document.getElementById('btnLogout').textContent = '← Painel admin';
+  } else if (location.search || location.hash) {
+    history.replaceState(null, '', location.pathname);
+  }
   render();
 }
 

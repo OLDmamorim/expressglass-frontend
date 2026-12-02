@@ -135,7 +135,7 @@ async function notifyAdmin({ name, email, username }) {
   const result = await sendTransactionalEmail({
     to: ADMIN_EMAIL,
     subject: `Novo acesso de cliente criado — ${String(name || email).replace(/[\r\n]/g, ' ')}`,
-    text: `Foi criado um acesso à EG Agenda - Cliente (Mycar).\n\nNome: ${name}\nEmail: ${email}\nUtilizador: ${username}\nData: ${when}\n\nPode desativá-lo no painel admin → Utilizadores.`,
+    text: `Foi criado um acesso à EG Agenda - Cliente (Mycar).\n\nNome: ${name}\nEmail: ${email}\nUtilizador: ${username}\nData: ${when}\n\nPode apagá-lo no painel admin → Clientes.`,
     html: `
       <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;">
         <div style="background:#0b2d64;padding:18px 22px;border-radius:10px 10px 0 0;">
@@ -150,7 +150,7 @@ async function notifyAdmin({ name, email, username }) {
             <tr><td style="color:#6b7280;padding:5px 0;">Data</td><td>${esc(when)}</td></tr>
           </table>
           <p style="margin:16px 0 0;font-size:13px;color:#92400e;background:#fffbeb;padding:10px;border-radius:8px;">
-            Só vê os serviços da Mycar. Se não reconhecer este acesso, apague-o no painel admin → Utilizadores.
+            Só vê os serviços da Mycar. Se não reconhecer este acesso, apague-o no painel admin → Clientes.
           </p>
         </div>
       </div>`,
@@ -158,11 +158,11 @@ async function notifyAdmin({ name, email, username }) {
   if (!result.sent) console.warn('[cliente] aviso ao admin não enviado:', result.error);
 }
 
-async function register(input, event) {
+async function register(input, event, admin = null) {
   const name = String(input.name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const email = normalizeEmail(input.email);
   if (!name || !isValidEmail(email)) return reply(400, { success: false, error: 'Indique o nome e o email.' });
-  if (!isAllowedClientEmail(email)) {
+  if (!admin && !isAllowedClientEmail(email)) {
     await auditLog({ action: 'client_register_refused', details: { email }, event });
     return reply(400, {
       success: false,
@@ -170,7 +170,7 @@ async function register(input, event) {
     });
   }
 
-  if (await tooMany(['client_registered', 'client_register_refused'], 'ip', clientIp(event), 5)) {
+  if (!admin && await tooMany(['client_registered', 'client_register_refused'], 'ip', clientIp(event), 5)) {
     return reply(429, { success: false, error: 'Demasiados pedidos. Tente daqui a uma hora.' });
   }
 
@@ -182,7 +182,7 @@ async function register(input, event) {
     const existing = await client.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
     if (existing.rows.length) {
       await client.query('ROLLBACK');
-      return reply(409, { success: false, error: 'Já existe um acesso com este email. Use "Esqueci a password".' });
+      return reply(409, { success: false, error: admin ? 'Já existe uma conta com este email.' : 'Já existe um acesso com este email. Use "Esqueci a password".' });
     }
     const username = await uniqueUsername(client, name, email);
     const { rows } = await client.query(`
@@ -209,8 +209,11 @@ async function register(input, event) {
     client.release();
   }
 
-  await auditLog({ userId: user.id, username: user.username, action: 'client_registered', details: { email, name }, event });
-  await notifyAdmin({ name, email, username: user.username }).catch(e => console.warn('[cliente] aviso admin', e.message));
+  await auditLog({
+    userId: user.id, username: user.username, action: 'client_registered',
+    details: { email, name, created_by: admin ? admin.username : null }, event,
+  });
+  if (!admin) await notifyAdmin({ name, email, username: user.username }).catch(e => console.warn('[cliente] aviso admin', e.message));
   return reply(201, { success: true, message: `Acesso criado. Enviámos a password para ${email}.` });
 }
 
@@ -278,15 +281,30 @@ function clientFromToken(event) {
   }
 }
 
+// Token das equipas de um administrador (painel admin → Clientes)
+function adminFromToken(event) {
+  const auth = event.headers.authorization || event.headers.Authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  try {
+    const decoded = jwt.verify(auth.substring(7), JWT_SECRET);
+    return decoded.role === 'admin' ? decoded : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
 async function listServices(event) {
-  const decoded = clientFromToken(event);
-  if (!decoded) return reply(401, { success: false, error: 'Sessão expirada' });
-  // A conta pode ter sido apagada ou desativada depois do login
-  const { rows: users } = await pool.query(
-    `SELECT id FROM users WHERE id = $1 AND role = $2 AND account_status = 'active'`,
-    [decoded.userId, CLIENT_ROLE]
-  );
-  if (!users.length) return reply(401, { success: false, error: 'Sessão expirada' });
+  // O admin vê a página tal como a Mycar a vê (só leitura)
+  if (!adminFromToken(event)) {
+    const decoded = clientFromToken(event);
+    if (!decoded) return reply(401, { success: false, error: 'Sessão expirada' });
+    // A conta pode ter sido apagada ou desativada depois do login
+    const { rows: users } = await pool.query(
+      `SELECT id FROM users WHERE id = $1 AND role = $2 AND account_status = 'active'`,
+      [decoded.userId, CLIENT_ROLE]
+    );
+    if (!users.length) return reply(401, { success: false, error: 'Sessão expirada' });
+  }
 
   const db = await pool.connect();
   try {
@@ -320,15 +338,91 @@ async function listServices(event) {
   }
 }
 
+// ── Painel admin → Clientes ──────────────────────────────────────────────
+
+async function listAccounts() {
+  const { rows } = await pool.query(`
+    SELECT u.id, u.username, u.email, u.account_status, u.created_at,
+           reg.name, reg.created_by,
+           log.last_login, log.logins_30d
+      FROM users u
+      LEFT JOIN LATERAL (
+        SELECT al.details::jsonb ->> 'name' AS name, al.details::jsonb ->> 'created_by' AS created_by
+          FROM audit_log al
+         WHERE al.user_id = u.id AND al.action = 'client_registered'
+         ORDER BY al.created_at DESC LIMIT 1
+      ) reg ON true
+      LEFT JOIN LATERAL (
+        SELECT MAX(al.created_at) AS last_login,
+               COUNT(*) FILTER (WHERE al.created_at > NOW() - INTERVAL '30 days')::int AS logins_30d
+          FROM audit_log al
+         WHERE al.user_id = u.id AND al.action = 'client_login'
+      ) log ON true
+     WHERE u.role = $1
+     ORDER BY u.created_at DESC NULLS LAST, u.id DESC
+  `, [CLIENT_ROLE]);
+  return reply(200, {
+    success: true,
+    accounts: rows,
+    domains: allowedClientDomains(),
+    registerUrl: new URL('/cliente.html?registo', SITE).toString(),
+    loginUrl: new URL('/cliente.html', SITE).toString(),
+  });
+}
+
+async function adminAccount(id) {
+  const { rows } = await pool.query(
+    'SELECT id, username, email FROM users WHERE id = $1 AND role = $2',
+    [Number(id) || 0, CLIENT_ROLE]
+  );
+  return rows[0] || null;
+}
+
+async function adminReset(input, event, admin) {
+  const user = await adminAccount(input.user_id);
+  if (!user) return reply(404, { success: false, error: 'Conta de cliente não encontrada' });
+  if (!user.email) return reply(400, { success: false, error: 'A conta não tem email' });
+  const password = generateClientPassword();
+  const sent = await sendTransactionalEmail(credentialsEmail({ name: user.username, email: user.email, password, isReset: true }));
+  if (!sent.sent) return reply(502, { success: false, error: 'Não foi possível enviar o email' });
+  await pool.query(
+    `UPDATE users SET password_hash = $1, password_set_at = NOW(), account_status = 'active', updated_at = NOW() WHERE id = $2`,
+    [await bcrypt.hash(password, 10), user.id]
+  );
+  await auditLog({ userId: admin.userId, username: admin.username, action: 'client_password_reset_by_admin', details: { client: user.email }, event });
+  return reply(200, { success: true, message: `Nova password enviada para ${user.email}` });
+}
+
+async function adminDelete(input, event, admin) {
+  const user = await adminAccount(input.user_id);
+  if (!user) return reply(404, { success: false, error: 'Conta de cliente não encontrada' });
+  await pool.query('DELETE FROM users WHERE id = $1 AND role = $2', [user.id, CLIENT_ROLE]);
+  await auditLog({ userId: admin.userId, username: admin.username, action: 'client_deleted', details: { client: user.email, username: user.username }, event });
+  return reply(200, { success: true });
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers, body: '' };
   try {
     await ensureAccountSchema(pool);
+    const params = event.queryStringParameters || {};
+    if (event.httpMethod === 'GET' && params.action === 'accounts') {
+      if (!adminFromToken(event)) return reply(403, { success: false, error: 'Apenas administradores' });
+      return await listAccounts();
+    }
     if (event.httpMethod === 'GET') return await listServices(event);
     if (event.httpMethod !== 'POST') return reply(405, { success: false, error: 'Método não permitido' });
 
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch (_e) { return reply(400, { success: false, error: 'Pedido inválido' }); }
+    if (String(input.action || '').startsWith('admin-')) {
+      const admin = adminFromToken(event);
+      if (!admin) return reply(403, { success: false, error: 'Apenas administradores' });
+      if (input.action === 'admin-create') return await register(input, event, admin);
+      if (input.action === 'admin-reset') return await adminReset(input, event, admin);
+      if (input.action === 'admin-delete') return await adminDelete(input, event, admin);
+      return reply(400, { success: false, error: 'Ação desconhecida' });
+    }
     if (input.action === 'register') return await register(input, event);
     if (input.action === 'login') return await login(input, event);
     if (input.action === 'reset') return await resetPassword(input, event);

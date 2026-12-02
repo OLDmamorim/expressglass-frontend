@@ -32,6 +32,7 @@
     <nav class="admin-nav">
       <button class="nav-tab active admin-only-tab" data-tab="portals">🏢 Portais</button>
       <button class="nav-tab admin-only-tab" data-tab="users">👤 Utilizadores <span id="requestsBadge" style="display:none;background:#f59e0b;color:#fff;font-size:11px;font-weight:800;padding:1px 7px;border-radius:10px;margin-left:4px;vertical-align:middle;"></span></button>
+      <button class="nav-tab admin-only-tab" data-tab="clients">🤝 Clientes</button>
       <button class="nav-tab admin-only-tab" data-tab="import">📥 Importar Excel</button>
       <button class="nav-tab admin-only-tab" data-tab="settings">⚙️ Configurações</button>
       <button class="nav-tab" data-tab="reports">📊 Relatórios</button>
@@ -96,6 +97,74 @@
             <tr><td colspan="6" class="loading">A carregar...</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Tab Content: Clientes (EG Agenda - Cliente) -->
+    <div id="clientsTab" class="tab-content">
+      <style>
+        .cl-card { background:#fff; border:1px solid #e5e7eb; border-left:4px solid #0b2d64; border-radius:10px; padding:16px 18px; margin-bottom:18px; }
+        .cl-card__title { font-weight:800; color:#0b2d64; margin-bottom:6px; }
+        .cl-card__hint { color:#4b5563; font-size:13px; line-height:1.5; margin:0 0 12px; }
+        .cl-link { display:flex; gap:8px; flex-wrap:wrap; }
+        .cl-link input { flex:1; min-width:220px; padding:9px 12px; border:1px solid #d1d5db; border-radius:8px; font-family:monospace; font-size:13px; background:#f9fafb; }
+        .cl-btn { padding:6px 10px !important; font-size:12px !important; }
+      </style>
+      <div class="content-header">
+        <h2>🤝 Clientes</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="/cliente.html?admin" target="_blank" rel="noopener" class="btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">👁️ Ver como a Mycar</a>
+          <button type="button" class="btn-primary" onclick="clientsAdmin.openCreate()">+ Novo acesso</button>
+        </div>
+      </div>
+      <div class="cl-card">
+        <div class="cl-card__title">Mycar Center</div>
+        <p class="cl-card__hint">Os colaboradores da Mycar pedem acesso neste link e recebem logo a password por email. Só são aceites emails <b id="clDomains">@mycarcenter.pt ou @mycar.pt</b>. Veem apenas os serviços pendentes e os realizados da Mycar.</p>
+        <div class="cl-link">
+          <input id="clRegisterUrl" type="text" readonly value="https://agendamentosm.netlify.app/cliente.html?registo" onclick="this.select()">
+          <button type="button" class="btn-secondary" onclick="clientsAdmin.copyLink()">📋 Copiar link</button>
+        </div>
+      </div>
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Email</th>
+              <th>Criado</th>
+              <th>Último acesso</th>
+              <th>Acessos (30 dias)</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="clientsTableBody">
+            <tr><td colspan="6" class="loading">A carregar...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="clientCreateModal" class="modal">
+      <div class="modal-content" style="max-width:440px;">
+        <div class="modal-header">
+          <h3>Novo acesso de cliente</h3>
+          <button type="button" class="modal-close" onclick="closeModal('clientCreateModal')">&times;</button>
+        </div>
+        <form id="clientCreateForm" onsubmit="clientsAdmin.create(event)">
+          <div class="form-group">
+            <label for="clName">Nome *</label>
+            <input id="clName" type="text" maxlength="120" required>
+          </div>
+          <div class="form-group">
+            <label for="clEmail">Email *</label>
+            <input id="clEmail" type="email" required>
+            <small>A password é enviada para este email. Aqui pode ser qualquer email, mesmo fora da Mycar.</small>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" onclick="closeModal('clientCreateModal')">Cancelar</button>
+            <button type="submit" class="btn-primary" id="clCreateBtn">Criar e enviar password</button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -828,6 +897,7 @@
   </script>
   <script src="admin-comercial-patch.js?v=2026-07-29-email"></script>
   <script src="admin-coord-only.js?v=2026-05-01"></script>
+  <script src="admin-clients.js?v=2026-12-02"></script>
   <script>
   // ── Check-in Monitor ──────────────────────────────────────────────────────
   (function () {
