@@ -164,7 +164,9 @@ async function register(input, event, admin = null) {
   const name = String(input.name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   const email = normalizeEmail(input.email);
   if (!name || !isValidEmail(email)) return reply(400, { success: false, error: 'Indique o nome e o email.' });
-  if (!admin && !isAllowedClientEmail(email)) {
+  // Qualquer email pode pedir acesso (o admin é avisado de cada registo).
+  // Só se restringe se MYCAR_CLIENT_DOMAINS estiver definida no Netlify.
+  if (!admin && process.env.MYCAR_CLIENT_DOMAINS && !isAllowedClientEmail(email)) {
     await auditLog({ action: 'client_register_refused', details: { email }, event });
     return reply(400, {
       success: false,
@@ -374,7 +376,7 @@ async function listAccounts() {
   return reply(200, {
     success: true,
     accounts: rows,
-    domains: allowedClientDomains(),
+    domains: process.env.MYCAR_CLIENT_DOMAINS ? allowedClientDomains() : [],
     registerUrl: new URL('/cliente.html?registo', SITE).toString(),
     loginUrl: new URL('/cliente.html', SITE).toString(),
   });

@@ -36,7 +36,7 @@
     }
     loaded = true;
     if (data.registerUrl) document.getElementById('clRegisterUrl').value = data.registerUrl;
-    if (data.domains?.length) document.getElementById('clDomains').textContent = data.domains.map(d => '@' + d).join(' ou ');
+    if (data.domains?.length) document.getElementById('clDomains').textContent = ' de ' + data.domains.map(d => '@' + d).join(' ou ');
 
     const accounts = data.accounts || [];
     if (!accounts.length) {
