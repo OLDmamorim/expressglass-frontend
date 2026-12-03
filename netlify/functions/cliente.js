@@ -18,7 +18,7 @@ const {
   generateClientPassword, shapeClientService,
 } = require('../lib/client-access');
 const { ensureNotasTables } = require('./lib/mycar-notas-encomenda');
-const { backfillMycarFromAgenda } = require('../lib/mycar-sync');
+const { backfillMycarFromAgenda, importMycarFromAgenda } = require('../lib/mycar-sync');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
@@ -317,6 +317,8 @@ async function listServices(event) {
       await backfillMycarFromAgenda(db);
       tablesReady = true;
     }
+    // Serviços abertos no PHC sem email (no máximo de 5 em 5 minutos)
+    await importMycarFromAgenda(db);
     const { rows } = await db.query(`
       SELECT ms.id, ms.matricula, ms.car, ms.descricao, ms.valor, ms.eurocode, ms.notas,
              ms.n_obra, ms.nota_encomenda, ms.status, ms.email_received_at, ms.created_at,

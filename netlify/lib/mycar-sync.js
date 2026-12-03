@@ -19,6 +19,9 @@ function ensureSyncColumns(db) {
       // N.E. dada verbalmente: conta como tendo N.E. até chegar a nota escrita
       await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS ne_verbal_at TIMESTAMP');
       await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS ne_verbal_by TEXT');
+      // Serviço criado a partir de um agendamento (aberto no PHC, sem email)
+      await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS appt_id INTEGER');
+      await db.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS origem VARCHAR(30)');
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;
@@ -44,6 +47,65 @@ function stamp(now = new Date()) {
   return now.toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon' });
 }
 
+// Serviços da Mycar abertos diretamente no PHC (sem pedido por email): chegam
+// à agenda pela importação, com o Segurado "MYCARCENTER - ...", mas nunca
+// tinham entrada no mural. Cria-a — realizada no dia do agendamento se a
+// equipa já o executou, pendente se não. Não duplica: salta se o mural já tem
+// esse agendamento, a mesma FS, um pedido em aberto da matrícula ou um pedido
+// da matrícula perto dessa data (o do email).
+const MYCAR_CLIENT_SQL = `a.client_name::text ~* 'my\\s*car'`;
+const SERVICE_LABEL_SQL = `CASE a.service::text
+    WHEN 'PB' THEN 'Para-brisas' WHEN 'LT' THEN 'Vidro lateral' WHEN 'OC' THEN 'Óculo traseiro'
+    WHEN 'TETO' THEN 'Teto' WHEN 'REP' THEN 'Reparação' WHEN 'POL' THEN 'Polimento'
+    WHEN 'RV' THEN 'Retrovisor' WHEN 'CAL' THEN 'Calibração' ELSE NULLIF(a.service::text, '') END`;
+let lastAgendaImport = 0;
+async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) {
+  // A página do cliente lê de 30 em 30 s: no máximo de 5 em 5 minutos
+  if (!force && Date.now() - lastAgendaImport < 5 * 60 * 1000) return 0;
+  try {
+    await ensureSyncColumns(db);
+    const { rows } = await db.query(`
+      INSERT INTO mycar_services
+        (matricula, car, descricao, eurocode, n_obra, status, email_received_at, created_at, updated_at,
+         origem, appt_id, realizado_at, realizado_appt_id, historico)
+      SELECT REGEXP_REPLACE(${PLATE_SQL('a.plate')}, '^([A-Z0-9]{2})([A-Z0-9]{2})([A-Z0-9]{2})$', '\\1-\\2-\\3'),
+             NULLIF(a.car::text, ''),
+             ${SERVICE_LABEL_SQL},
+             NULLIF(a.extra::text, ''),
+             NULLIF(a.n_obra::text, ''),
+             CASE WHEN a.executed IS TRUE THEN 'realizado' ELSE 'pendente' END,
+             COALESCE(a.created_at::timestamp, NOW()), NOW(), NOW(),
+             'agenda', a.id,
+             CASE WHEN a.executed IS TRUE THEN COALESCE(a.date::date, CURRENT_DATE)::timestamp + INTERVAL '12 hours' END,
+             CASE WHEN a.executed IS TRUE THEN a.id END,
+             '[' || to_char(NOW() AT TIME ZONE 'Europe/Lisbon', 'DD/MM/YYYY, HH24:MI:SS') ||
+               '] Criado a partir da agenda (aberto no PHC sem pedido por email' ||
+               COALESCE(', FS ' || NULLIF(a.n_obra::text, ''), '') || ')'
+        FROM appointments a
+       WHERE ${MYCAR_CLIENT_SQL}
+         AND ${PLATE_SQL('a.plate')} ~ '^[A-Z0-9]{6}$'
+         AND COALESCE(a.created_at::timestamp, a.updated_at::timestamp) >= NOW() - INTERVAL '120 days'
+         ${apptId ? 'AND a.id = $1' : ''}
+         AND NOT EXISTS (
+           SELECT 1 FROM mycar_services ms
+            WHERE ms.appt_id = a.id OR ms.realizado_appt_id = a.id
+               OR (${PLATE_SQL('ms.matricula')} = ${PLATE_SQL('a.plate')} AND (
+                    ms.status IN ('pendente', 'encomendado')
+                    OR (NULLIF(REGEXP_REPLACE(COALESCE(ms.n_obra, ''), '\\D', '', 'g'), '')
+                        = NULLIF(REGEXP_REPLACE(COALESCE(a.n_obra::text, ''), '\\D', '', 'g'), ''))
+                    OR COALESCE(ms.email_received_at, ms.created_at)
+                       BETWEEN COALESCE(a.created_at::timestamp, a.updated_at::timestamp) - INTERVAL '60 days'
+                           AND COALESCE(a.created_at::timestamp, a.updated_at::timestamp) + INTERVAL '30 days')))
+       RETURNING matricula, status`, apptId ? [Number(apptId)] : []);
+    if (!apptId) lastAgendaImport = Date.now();
+    if (rows.length) console.log(`🚗 Mural MyCar: ${rows.length} serviço(s) criados a partir da agenda (PHC)`, rows.map(r => `${r.matricula}:${r.status}`).join(', '));
+    return rows.length;
+  } catch (e) {
+    console.warn('[mycar-sync] agenda → mural', e.message);
+    return 0;
+  }
+}
+
 // O agendamento passou a realizado: fecha os vidros em aberto da matrícula
 async function markMycarDone(db, appt, { by = null } = {}) {
   try {
@@ -66,6 +128,8 @@ async function markMycarDone(db, appt, { by = null } = {}) {
        appt.n_obra ? String(appt.n_obra) : null, note]
     );
     if (rowCount) console.log(`🚗 Mural MyCar: ${appt.plate} → realizado (${rowCount} vidro(s))`);
+    // Nada em aberto no mural: se for da Mycar (aberto no PHC), cria-o já realizado
+    if (!rowCount && appt.id) return importMycarFromAgenda(db, { force: true, apptId: appt.id });
     return rowCount;
   } catch (e) {
     console.warn('[mycar-sync] realizado', e.message);
@@ -145,4 +209,4 @@ async function backfillMycarFromAgenda(db) {
   }
 }
 
-module.exports = { syncMycarFromAppointment, markMycarDone, undoMycarDone, backfillMycarFromAgenda, ensureSyncColumns, plainPlate, apptDay };
+module.exports = { syncMycarFromAppointment, markMycarDone, undoMycarDone, backfillMycarFromAgenda, importMycarFromAgenda, ensureSyncColumns, plainPlate, apptDay };

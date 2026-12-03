@@ -50,3 +50,22 @@ test('gravar sem mudar o realizado não mexe no mural', async () => {
   assert.equal(await syncMycarFromAppointment(db, { id: 1, plate: 'AA-11-BB', executed: null }, { id: 1, plate: 'AA-11-BB', executed: false }), 0);
   assert.equal(db.calls.length, 0);
 });
+
+test('realizado na agenda sem nada em aberto no mural: cria o serviço Mycar aberto no PHC', async () => {
+  const calls = [];
+  const db = {
+    query(sql, params) {
+      calls.push({ sql, params });
+      if (/SET status_antes_agenda = status/.test(sql)) return Promise.resolve({ rowCount: 0, rows: [] });
+      if (/INSERT INTO mycar_services/.test(sql)) return Promise.resolve({ rowCount: 1, rows: [{ matricula: 'BI-72-QD', status: 'realizado' }] });
+      return Promise.resolve({ rowCount: 0, rows: [] });
+    },
+  };
+  const n = await syncMycarFromAppointment(db, { id: 77, plate: 'BI72QD', executed: false }, { id: 77, plate: 'BI72QD', executed: true, date: '2026-12-02' });
+  assert.equal(n, 1);
+  const insert = calls.find(c => /INSERT INTO mycar_services/.test(c.sql));
+  assert.ok(insert, 'cria a entrada no mural');
+  assert.match(insert.sql, /client_name::text ~\* 'my\s\*car'/); // só agendamentos da Mycar
+  assert.match(insert.sql, /AND a\.id = \$1/);
+  assert.deepEqual(insert.params, [77]);
+});
