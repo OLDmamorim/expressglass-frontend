@@ -1,8 +1,10 @@
 // Aviso das 13h "Para-brisas sem friso" (friso-reminder.js):
 //   GET  ?portal_id=N                → decisões já tomadas nas FS desse portal
 //   POST { appointment_id, decision } → 'nao_gasta' | 'precisa' | 'reset'
-// "Precisa friso" envia um email (noreply) só à loja: os utilizadores desse
-// portal com email (sem gestores, coordenadores nem admins).
+// "Precisa friso" envia um email (noreply) só à loja: o email da loja no
+// PoweringEG (pelo powering_loja_id do portal; um SM usa o da loja principal)
+// e os utilizadores desse portal com email (sem gestores, coordenadores nem admins).
+const https = require('https');
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
 const { sendTransactionalEmail } = require('../lib/email-service');
@@ -10,6 +12,8 @@ const { sendTransactionalEmail } = require('../lib/email-service');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const JWT_SECRET = process.env.JWT_SECRET;
 const DECISIONS = new Set(['nao_gasta', 'precisa', 'reset']);
+const POWERING_KEY = process.env.POWERING_EG_API_KEY;
+const POWERING_HOST = process.env.POWERING_EG_HOST || 'poweringeg.pt';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -62,13 +66,50 @@ function fmtDay(d) {
 
 // Só a própria loja: os utilizadores cuja loja é este portal. Os gestores
 // (responsáveis do relatório, coordenadores, admins) não recebem.
+function poweringGet(path) {
+  return new Promise((resolve, reject) => {
+    if (!POWERING_KEY) { reject(new Error('POWERING_EG_API_KEY não configurada')); return; }
+    const req = https.request({
+      hostname: POWERING_HOST, path: `/api/external${path}`, method: 'GET',
+      headers: { 'X-API-Key': POWERING_KEY }, timeout: 8000,
+    }, (res) => {
+      let data = '';
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => {
+        if (res.statusCode !== 200) { reject(new Error(`PoweringEG HTTP ${res.statusCode}`)); return; }
+        try { resolve(JSON.parse(data)); } catch (_e) { reject(new Error('PoweringEG sem esta consulta')); }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo limite')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+// Email da loja no PoweringEG (GET /api/external/loja-email/:lojaId). Se o
+// PoweringEG não responder, segue só com os utilizadores da agenda.
+async function poweringStoreEmail(portalId) {
+  try {
+    const { rows } = await pool.query('SELECT powering_loja_id FROM portals WHERE id = $1', [portalId]);
+    const lojaId = rows[0]?.powering_loja_id;
+    if (!lojaId) return null;
+    const data = await poweringGet(`/loja-email/${encodeURIComponent(lojaId)}`);
+    const email = String(data?.email || '').trim().toLowerCase();
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+  } catch (e) {
+    console.warn('[friso-check] email da loja no PoweringEG:', e.message);
+    return null;
+  }
+}
+
 async function storeRecipients(portalId) {
+  const lojaEmail = await poweringStoreEmail(portalId);
   const { rows } = await pool.query(`
     SELECT DISTINCT LOWER(TRIM(u.email)) AS email FROM users u
      WHERE u.portal_id = $1 AND u.email IS NOT NULL AND u.email <> ''
        AND COALESCE(u.account_status, 'active') = 'active'
        AND u.role NOT IN ('cliente', 'admin', 'coordenador', 'comercial')`, [portalId]);
-  return [...new Set(rows.map(r => r.email).filter(e => /@/.test(e)))];
+  return [...new Set([lojaEmail, ...rows.map(r => r.email)].filter(e => e && /@/.test(e)))];
 }
 
 function precisaEmail({ appt, portalName, by }) {
