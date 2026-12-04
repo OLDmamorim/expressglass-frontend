@@ -58,6 +58,13 @@ const SERVICE_LABEL_SQL = `CASE a.service::text
     WHEN 'PB' THEN 'Para-brisas' WHEN 'LT' THEN 'Vidro lateral' WHEN 'OC' THEN 'Óculo traseiro'
     WHEN 'TETO' THEN 'Teto' WHEN 'REP' THEN 'Reparação' WHEN 'POL' THEN 'Polimento'
     WHEN 'RV' THEN 'Retrovisor' WHEN 'CAL' THEN 'Calibração' ELSE NULLIF(a.service::text, '') END`;
+// Só o eurocode: o extra pode ser um JSON com o histórico todo, maior do que
+// a coluna (VARCHAR 100) — e um valor grande demais fazia falhar a importação
+// inteira. Primeiro glass_eurocode, senão o "eurocode" do JSON, senão o texto.
+const EUROCODE_SQL = `LEFT(COALESCE(
+    NULLIF(TRIM(a.glass_eurocode::text), ''),
+    NULLIF(SUBSTRING(a.extra::text FROM '"eurocode"\\s*:\\s*"([^"]*)"'), ''),
+    CASE WHEN a.extra::text !~ '^\\s*\\{' THEN NULLIF(TRIM(a.extra::text), '') END), 100)`;
 let lastAgendaImport = 0;
 async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) {
   // A página do cliente lê de 30 em 30 s: no máximo de 5 em 5 minutos
@@ -71,8 +78,8 @@ async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) 
       SELECT REGEXP_REPLACE(${PLATE_SQL('a.plate')}, '^([A-Z0-9]{2})([A-Z0-9]{2})([A-Z0-9]{2})$', '\\1-\\2-\\3'),
              NULLIF(a.car::text, ''),
              ${SERVICE_LABEL_SQL},
-             NULLIF(a.extra::text, ''),
-             NULLIF(a.n_obra::text, ''),
+             ${EUROCODE_SQL},
+             LEFT(NULLIF(a.n_obra::text, ''), 50),
              CASE WHEN a.executed IS TRUE THEN 'realizado' ELSE 'pendente' END,
              COALESCE(a.created_at::timestamp, NOW()), NOW(), NOW(),
              'agenda', a.id,

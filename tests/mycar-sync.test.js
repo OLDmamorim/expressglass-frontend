@@ -68,4 +68,8 @@ test('realizado na agenda sem nada em aberto no mural: cria o serviço Mycar abe
   assert.match(insert.sql, /client_name::text ~\* 'my\s\*car'/); // só agendamentos da Mycar
   assert.match(insert.sql, /AND a\.id = \$1/);
   assert.deepEqual(insert.params, [77]);
+  // O extra pode trazer o histórico todo: só o eurocode, cortado ao tamanho da coluna
+  assert.doesNotMatch(insert.sql, /NULLIF\(a\.extra::text, ''\),/);
+  assert.match(insert.sql, /"eurocode"/);
+  assert.match(insert.sql, /, 100\)/);
 });
