@@ -1,8 +1,8 @@
 // Aviso das 13h "Para-brisas sem friso" (friso-reminder.js):
 //   GET  ?portal_id=N                → decisões já tomadas nas FS desse portal
 //   POST { appointment_id, decision } → 'nao_gasta' | 'precisa' | 'reset'
-// "Precisa friso" envia um email (noreply) à loja: utilizadores do portal com
-// email e os responsáveis do relatório do portal.
+// "Precisa friso" envia um email (noreply) só à loja: os utilizadores desse
+// portal com email (sem gestores, coordenadores nem admins).
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
 const { sendTransactionalEmail } = require('../lib/email-service');
@@ -60,19 +60,14 @@ function fmtDay(d) {
   return `${day}/${m}/${y}`;
 }
 
+// Só a própria loja: os utilizadores cuja loja é este portal. Os gestores
+// (responsáveis do relatório, coordenadores, admins) não recebem.
 async function storeRecipients(portalId) {
   const { rows } = await pool.query(`
-    SELECT LOWER(TRIM(u.email)) AS email FROM users u
+    SELECT DISTINCT LOWER(TRIM(u.email)) AS email FROM users u
      WHERE u.portal_id = $1 AND u.email IS NOT NULL AND u.email <> ''
-       AND COALESCE(u.account_status, 'active') = 'active' AND u.role <> 'cliente'
-    UNION
-    SELECT LOWER(TRIM(e)) FROM portals p, UNNEST(COALESCE(p.report_emails, '{}')) e
-     WHERE p.id = $1 AND e IS NOT NULL AND e <> ''`, [portalId]).catch(async () => {
-    // Sem a coluna report_emails: só os utilizadores do portal
-    return pool.query(`
-      SELECT LOWER(TRIM(email)) AS email FROM users
-       WHERE portal_id = $1 AND email IS NOT NULL AND email <> '' AND role <> 'cliente'`, [portalId]);
-  });
+       AND COALESCE(u.account_status, 'active') = 'active'
+       AND u.role NOT IN ('cliente', 'admin', 'coordenador', 'comercial')`, [portalId]);
   return [...new Set(rows.map(r => r.email).filter(e => /@/.test(e)))];
 }
 
