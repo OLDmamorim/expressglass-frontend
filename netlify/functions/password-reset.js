@@ -27,7 +27,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.GMAIL_USER;
 
 // Um link novo para a mesma conta só de 2 em 2 minutos; no máximo 5 pedidos

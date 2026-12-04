@@ -7,7 +7,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const { ensureSchema, parseReportEmails } = require('../lib/lunch-breaks');
 
 // Emails que recebem o relatório semanal. Só mexe quando o pedido os traz.

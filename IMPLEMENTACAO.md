@@ -43,7 +43,7 @@ Aceda ao dashboard do Neon (https://console.neon.tech) e execute o SQL:
 
 **Importante:** Isto irá criar:
 - Portal "SM Braga" com as localidades atuais
-- Utilizador admin (username: `admin`, password: `admin123`)
+- Utilizador admin (credenciais definidas à parte, fora do repositório)
 - Associar agendamentos existentes ao SM Braga
 
 ### Passo 2: Configurar Variáveis de Ambiente no Netlify
@@ -76,7 +76,7 @@ O Netlify irá fazer deploy automaticamente.
 2. Será redirecionado para `/login.html`
 3. Faça login com:
    - **Username:** `admin`
-   - **Password:** `admin123`
+   - **Password:** (definida à parte, fora do repositório)
 4. **IMPORTANTE:** Altere a password do admin imediatamente!
 
 ### Passo 5: Criar Portais e Utilizadores
@@ -92,7 +92,7 @@ O Netlify irá fazer deploy automaticamente.
 
 **Admin Master:**
 - Username: `admin`
-- Password: `admin123`
+- Password: (definida à parte, fora do repositório)
 - **⚠️ ALTERE ESTA PASSWORD APÓS PRIMEIRO LOGIN!**
 
 ## 📊 Estrutura de Ficheiros Novos

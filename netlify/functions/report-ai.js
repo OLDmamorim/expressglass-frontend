@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { callAI } = require('../lib/ai');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 /** O PoweringEG pede a análise com a mesma chave do reports.js (EGAGENDA_API_KEY). */
 function chavePoweringValida(recebida) {

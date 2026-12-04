@@ -82,6 +82,8 @@ async function createAccountToken(client, { userId, email, kind = 'invite', crea
 
 async function runSchema(pool) {
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS plain_password TEXT');
+  // Passwords nunca ficam em claro na base de dados: apaga as cópias antigas.
+  await pool.query('UPDATE users SET plain_password = NULL WHERE plain_password IS NOT NULL');
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT');
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active'");
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ');

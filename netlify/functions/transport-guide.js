@@ -4,7 +4,7 @@ const pdfParse = require('pdf-parse');
 const { callAI } = require('../lib/ai');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 function getUserFromToken(event) {
   const auth = event.headers.authorization || event.headers.Authorization;

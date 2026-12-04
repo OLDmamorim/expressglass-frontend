@@ -9,7 +9,7 @@ const { Pool } = require('pg');
 const { selectPoweringResult } = require('../lib/powering-kpis-select');
 const { caminhoPortalLink, menuValido } = require('../lib/portal-link');
 
-const JWT_SECRET    = process.env.JWT_SECRET    || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET    = process.env.JWT_SECRET;
 const POWERING_KEY  = process.env.POWERING_EG_API_KEY;
 const POWERING_HOST = process.env.POWERING_EG_HOST || 'poweringeg.pt';
 

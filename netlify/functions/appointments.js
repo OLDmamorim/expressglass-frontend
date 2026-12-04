@@ -13,7 +13,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // Km de um serviço: 0 é um valor (o serviço é no mesmo sítio que o anterior);
 // vazio é que é "por calcular". Com `|| null` o 0 virava vazio e o dia

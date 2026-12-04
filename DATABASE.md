@@ -110,7 +110,7 @@ As sessões são geridas usando **JWT (JSON Web Tokens)** com as seguintes claim
 O script SQL inclui:
 
 1. Criação do portal "SM Braga" com as localidades atuais
-2. Criação do utilizador admin master (username: `admin`, password: `admin123`)
+2. Criação do utilizador admin master (credenciais definidas à parte, fora do repositório)
 3. Associação de todos os agendamentos existentes ao portal SM Braga
 
 **⚠️ IMPORTANTE:** Alterar a password do admin após primeiro login!

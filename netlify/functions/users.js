@@ -18,7 +18,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 // 'cliente' = acesso de cliente (Mycar), só em /cliente.html, sem portal
 const VALID_ROLES = new Set(['admin', 'user', 'coordenador', 'comercial', 'cliente']);
 
@@ -171,7 +171,7 @@ async function loadAdminUsers() {
     SELECT u.id, u.username, u.email, u.account_status, u.email_verified_at,
            u.portal_id, u.role, u.created_at, u.updated_at,
            u.telegram_chat_id, u.telegram_chat_id_2, u.assigned_portal_ids,
-           u.plain_password, u.notify_popups, p.name AS portal_name,
+           u.notify_popups, p.name AS portal_name,
            invitation.expires_at AS invite_expires_at
     FROM users u
     LEFT JOIN portals p ON u.portal_id = p.id
@@ -203,7 +203,6 @@ async function loadAdminUsers() {
       telegramChatId: user.telegram_chat_id || null,
       telegramChatId2: user.telegram_chat_id_2 || null,
       assigned_portal_ids: user.assigned_portal_ids || [],
-      plain_password: user.plain_password || null,
       createdAt: user.created_at,
       updatedAt: user.updated_at
     };
@@ -392,7 +391,7 @@ exports.handler = async event => {
           username,
           email || null,
           passwordHash,
-          inviteByEmail ? null : data.password,
+          null, // nunca guardar a password em claro
           inviteByEmail ? 'invited' : 'active',
           primaryPortalId,
           role,
@@ -528,7 +527,7 @@ exports.handler = async event => {
       if (email !== undefined) add('email', email || null);
       if (data.password) {
         add('password_hash', await bcrypt.hash(data.password, 10));
-        add('plain_password', data.password);
+        add('plain_password', null); // nunca guardar a password em claro
         add('account_status', 'active');
         updates.push('password_set_at = NOW()');
       }

@@ -4,7 +4,8 @@ const jwt = require('jsonwebtoken');
 const Core = require('../game-core');
 const gameScores = require('../netlify/functions/game-scores');
 
-const FALLBACK_SECRET = 'expressglass-secret-key-change-in-production';
+const FALLBACK_SECRET = 'segredo-de-teste';
+process.env.JWT_SECRET = FALLBACK_SECRET;
 
 test('o ranking é decidido exclusivamente pelo tempo sobrevivido', () => {
   const run = {

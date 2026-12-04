@@ -8,7 +8,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const MYCAR_EMAIL_SECRET = process.env.MYCAR_EMAIL_SECRET || '';
 const MYCAR_ALLOWED_SENDERS = (process.env.MYCAR_ALLOWED_SENDERS || '')
   .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);

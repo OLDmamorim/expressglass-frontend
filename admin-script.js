@@ -597,9 +597,6 @@ function renderUsers() {
     const access = pending
       ? `<span class="access-state pending">Convite pendente</span>
          <small>${user.inviteExpiresAt ? 'Expira ' + new Date(user.inviteExpiresAt).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }) : 'A aguardar ativação'}</small>`
-      : user.plain_password
-        ? `<code style="background:#f3f4f6;padding:2px 8px;border-radius:4px;font-size:13px;user-select:all;">${escapeUserHtml(user.plain_password)}</code>
-           <small>Username e password</small>`
       : user.email
         ? '<span class="access-state">Conta ativa</span><small>Email ou username</small>'
         : '<span class="access-state">Conta ativa</span><small>Username e password</small>';

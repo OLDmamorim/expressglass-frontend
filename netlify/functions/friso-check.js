@@ -8,7 +8,7 @@ const jwt = require('jsonwebtoken');
 const { sendTransactionalEmail } = require('../lib/email-service');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const DECISIONS = new Set(['nao_gasta', 'precisa', 'reset']);
 
 const headers = {

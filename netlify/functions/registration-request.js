@@ -5,7 +5,7 @@ const jwt        = require('jsonwebtoken');
 const { normalizeEmail, isValidEmail } = require('../lib/account-access');
 const { sendTransactionalEmail } = require('../lib/email-service');
 
-const JWT_SECRET  = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET  = process.env.JWT_SECRET;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.GMAIL_USER;
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });

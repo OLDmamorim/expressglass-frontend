@@ -11,7 +11,7 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false }
 });
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const GAME_SESSION_SECRET = process.env.GAME_SESSION_SECRET || JWT_SECRET;
 const GAME_SESSION_ISSUER = 'expressglass-impacto';
 const GAME_VERSION = Core.VERSION;

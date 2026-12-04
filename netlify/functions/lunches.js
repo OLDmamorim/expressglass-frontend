@@ -16,7 +16,7 @@ const {
 } = require('../lib/lunch-breaks');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const headers = {
   'Access-Control-Allow-Origin': '*',

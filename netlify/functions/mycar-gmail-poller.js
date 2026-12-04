@@ -895,7 +895,7 @@ function fetchBatch(cursor, knownThreadIds = new Set()) {
 }
 
 const jwt = require('jsonwebtoken');
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // Remarca como NÃO LIDOS os emails dos últimos N dias, para o poller os reler
 // e preencher os detalhes (recuperação após importações incompletas).

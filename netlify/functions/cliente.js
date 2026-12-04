@@ -21,7 +21,7 @@ const { ensureNotasTables } = require('./lib/mycar-notas-encomenda');
 const { backfillMycarFromAgenda, importMycarFromAgenda } = require('../lib/mycar-sync');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const CLIENT_SECRET = clientTokenSecret(JWT_SECRET);
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.GMAIL_USER;
 const SITE = process.env.PUBLIC_SITE_URL || process.env.URL || 'https://agendamentosm.netlify.app';

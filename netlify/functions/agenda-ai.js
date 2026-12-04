@@ -2,7 +2,7 @@
 const jwt = require('jsonwebtoken');
 const { callAI } = require('../lib/ai');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 function askAI(systemPrompt, messages) {
   return callAI({ system: systemPrompt, messages, max_tokens: 1000, model: 'gpt-4o' });

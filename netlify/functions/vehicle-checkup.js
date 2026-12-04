@@ -2,7 +2,7 @@
 const jwt = require('jsonwebtoken');
 const { callAI } = require('../lib/ai');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'expressglass-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 function verifyToken(event) {
   const h = event.headers.authorization || event.headers.Authorization || '';
