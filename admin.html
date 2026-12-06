@@ -33,6 +33,7 @@
       <button class="nav-tab active admin-only-tab" data-tab="portals">🏢 Portais</button>
       <button class="nav-tab admin-only-tab" data-tab="users">👤 Utilizadores <span id="requestsBadge" style="display:none;background:#f59e0b;color:#fff;font-size:11px;font-weight:800;padding:1px 7px;border-radius:10px;margin-left:4px;vertical-align:middle;"></span></button>
       <button class="nav-tab admin-only-tab" data-tab="clients">🤝 Clientes</button>
+      <button class="nav-tab admin-only-tab" data-tab="frisos">🔧 Frisos</button>
       <button class="nav-tab admin-only-tab" data-tab="import">📥 Importar Excel</button>
       <button class="nav-tab admin-only-tab" data-tab="settings">⚙️ Configurações</button>
       <button class="nav-tab" data-tab="reports">📊 Relatórios</button>
@@ -196,6 +197,54 @@
             <button type="button" class="btn-primary" onclick="clientsAdmin.copyMessage()">📋 Copiar mensagem completa</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- Tab Content: Frisos (memória do aviso "Para-brisas sem friso") -->
+    <div id="frisosTab" class="tab-content">
+      <style>
+        .fx-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+        .fx-bar input { flex:1; min-width:220px; padding:9px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+        .fx-bar select { padding:9px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+        .fx-code { font-family:monospace; font-weight:700; font-size:14px; }
+        .fx-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:800; white-space:nowrap; }
+        .fx-badge.nao { background:#dcfce7; color:#166534; }
+        .fx-badge.sim { background:#fee2e2; color:#991b1b; }
+        .fx-small { font-size:12px; color:#6b7280; }
+        .fx-btn { padding:6px 10px !important; font-size:12px !important; white-space:nowrap; }
+      </style>
+      <div class="content-header">
+        <h2>🔧 Frisos</h2>
+      </div>
+      <div class="cl-card">
+        <div class="cl-card__title">Memória do aviso "Para-brisas sem friso"</div>
+        <p class="cl-card__hint">Quando uma equipa responde <b>NÃO GASTA</b>, o eurocode fica memorizado e as FS com esse para-brisas deixam de aparecer no aviso das 13h. Se foi engano, passe-o a <b>Precisa friso</b>: volta a ser perguntado. As respostas <b>PRECISA FRISO</b> também ficam aqui registadas.</p>
+      </div>
+      <div class="fx-bar">
+        <input id="fxSearch" type="search" placeholder="Procurar eurocode, viatura, matrícula ou loja…" oninput="frisosAdmin.render()">
+        <select id="fxFilter" onchange="frisosAdmin.render()">
+          <option value="all">Todos</option>
+          <option value="nao">Não gasta friso</option>
+          <option value="sim">Precisa friso</option>
+        </select>
+        <button type="button" class="btn-secondary" onclick="frisosAdmin.load()">↻ Atualizar</button>
+      </div>
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Eurocode</th>
+              <th>Friso</th>
+              <th>Última viatura</th>
+              <th>Indicado por</th>
+              <th style="text-align:center">Vezes</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody id="frisosTableBody">
+            <tr><td colspan="6" class="loading">A carregar...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -929,6 +978,7 @@
   <script src="admin-comercial-patch.js?v=2026-07-29-email"></script>
   <script src="admin-coord-only.js?v=2026-05-01"></script>
   <script src="admin-clients.js?v=2026-12-03"></script>
+  <script src="admin-frisos.js?v=2026-12-06"></script>
   <script>
   // ── Check-in Monitor ──────────────────────────────────────────────────────
   (function () {

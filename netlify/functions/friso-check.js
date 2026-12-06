@@ -40,7 +40,49 @@ async function ensureColumns() {
   await pool.query('ALTER TABLE appointments ADD COLUMN IF NOT EXISTS friso_status VARCHAR(20)');
   await pool.query('ALTER TABLE appointments ADD COLUMN IF NOT EXISTS friso_checked_by TEXT');
   await pool.query('ALTER TABLE appointments ADD COLUMN IF NOT EXISTS friso_checked_at TIMESTAMPTZ');
+  // Memória por eurocode: um "NÃO GASTA" fica para todas as FS com esse
+  // para-brisas. code_key é o código sem o # / * (só para comparar); o
+  // eurocode guarda-se tal como veio, com o prefixo da origem.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS friso_eurocodes (
+      code_key VARCHAR(40) PRIMARY KEY,
+      eurocode VARCHAR(60) NOT NULL,
+      needs_friso BOOLEAN NOT NULL DEFAULT FALSE,
+      car TEXT, plate VARCHAR(20), n_obra VARCHAR(50), portal_name TEXT,
+      decided_by TEXT, decided_at TIMESTAMPTZ DEFAULT NOW(),
+      times INTEGER NOT NULL DEFAULT 1,
+      changed_by TEXT, changed_at TIMESTAMPTZ
+    )`);
   ready = true;
+}
+
+// Chave de comparação: sem o # / * da origem e sem espaços
+function codeKey(code) {
+  return String(code || '').toUpperCase().replace(/^[#*]+/, '').replace(/\s+/g, '');
+}
+
+// O eurocode do para-brisas quando a FS só tem um código (tal como veio)
+function singleWindscreen(ref) {
+  const codes = String(ref || '').split(/[;,|/+]+|\s{2,}/)
+    .map(s => s.trim().toUpperCase())
+    .filter(s => /^\d{4}[A-Z]/.test(codeKey(s)));
+  return codes.length === 1 && /^\d{4}A/.test(codeKey(codes[0])) ? codes[0] : null;
+}
+
+async function remember(appt, decision, by) {
+  const eurocode = singleWindscreen(refOf(appt.extra, appt.glass_eurocode));
+  if (!eurocode) return null;
+  await pool.query(`
+    INSERT INTO friso_eurocodes (code_key, eurocode, needs_friso, car, plate, n_obra, portal_name, decided_by, decided_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+    ON CONFLICT (code_key) DO UPDATE SET
+      eurocode = EXCLUDED.eurocode, needs_friso = EXCLUDED.needs_friso, car = EXCLUDED.car,
+      plate = EXCLUDED.plate, n_obra = EXCLUDED.n_obra, portal_name = EXCLUDED.portal_name,
+      decided_by = EXCLUDED.decided_by, decided_at = NOW(),
+      times = friso_eurocodes.times + 1`,
+    [codeKey(eurocode), eurocode, decision === 'precisa', appt.car || null,
+     appt.plate || null, appt.n_obra || null, appt.portal_name || null, by]);
+  return eurocode;
 }
 
 function esc(v) {
@@ -150,24 +192,50 @@ exports.handler = async (event) => {
   try {
     await ensureColumns();
 
+    const params = event.queryStringParameters || {};
+    const by = user.name || user.username || user.email || null;
+
+    // Admin → 🔧 Frisos: a memória toda, para corrigir enganos
+    if (event.httpMethod === 'GET' && params.action === 'eurocodes') {
+      if (user.role !== 'admin') return reply(403, { success: false, error: 'Apenas administradores' });
+      const { rows } = await pool.query(
+        `SELECT code_key, eurocode, needs_friso, car, plate, n_obra, portal_name,
+                decided_by, decided_at, times, changed_by, changed_at
+           FROM friso_eurocodes ORDER BY COALESCE(changed_at, decided_at) DESC`);
+      return reply(200, { success: true, eurocodes: rows });
+    }
+
     if (event.httpMethod === 'GET') {
-      const portalId = parseInt((event.queryStringParameters || {}).portal_id, 10) || user.portalId;
-      if (!portalId) return reply(200, { success: true, decisions: {} });
+      const portalId = parseInt(params.portal_id, 10) || user.portalId;
+      const memo = await pool.query('SELECT code_key FROM friso_eurocodes WHERE needs_friso = FALSE');
+      const naoGasta = memo.rows.map(r => r.code_key);
+      if (!portalId) return reply(200, { success: true, decisions: {}, nao_gasta: naoGasta });
       const { rows } = await pool.query(
         `SELECT id, friso_status FROM appointments
           WHERE portal_id = $1 AND friso_status IS NOT NULL
             AND (date IS NULL OR date >= CURRENT_DATE - INTERVAL '7 days')`, [portalId]);
-      return reply(200, { success: true, decisions: Object.fromEntries(rows.map(r => [r.id, r.friso_status])) });
+      return reply(200, { success: true, decisions: Object.fromEntries(rows.map(r => [r.id, r.friso_status])), nao_gasta: naoGasta });
     }
 
     if (event.httpMethod !== 'POST') return reply(405, { success: false, error: 'Método não permitido' });
     let input;
     try { input = JSON.parse(event.body || '{}'); } catch (_e) { return reply(400, { success: false, error: 'Pedido inválido' }); }
+
+    // Admin: corrigir um eurocode da memória (precisa / não gasta)
+    if (input.action === 'eurocode') {
+      if (user.role !== 'admin') return reply(403, { success: false, error: 'Apenas administradores' });
+      const key = codeKey(input.code_key);
+      if (!key || typeof input.needs_friso !== 'boolean') return reply(400, { success: false, error: 'Pedido inválido' });
+      const { rows } = await pool.query(
+        `UPDATE friso_eurocodes SET needs_friso = $2, changed_by = $3, changed_at = NOW()
+          WHERE code_key = $1 RETURNING code_key, needs_friso`, [key, input.needs_friso, by]);
+      if (!rows.length) return reply(404, { success: false, error: 'Eurocode não encontrado' });
+      return reply(200, { success: true, eurocode: rows[0] });
+    }
     const id = parseInt(input.appointment_id, 10);
     const decision = String(input.decision || '');
     if (!id || !DECISIONS.has(decision)) return reply(400, { success: false, error: 'Pedido inválido' });
 
-    const by = user.name || user.username || user.email || null;
     const { rows } = await pool.query(
       `UPDATE appointments
           SET friso_status = $2, friso_checked_by = $3, friso_checked_at = NOW()
@@ -179,7 +247,13 @@ exports.handler = async (event) => {
     if (!rows.length) return reply(404, { success: false, error: 'Serviço não encontrado' });
     const appt = rows[0];
 
-    if (decision !== 'precisa') return reply(200, { success: true });
+    // Memória do eurocode (uma falha aqui não estraga a decisão na FS)
+    let memorized = null;
+    if (decision !== 'reset') {
+      memorized = await remember(appt, decision, by).catch((e) => { console.warn('[friso-check] memória', e.message); return null; });
+    }
+
+    if (decision !== 'precisa') return reply(200, { success: true, memorized, code_key: memorized ? codeKey(memorized) : null });
 
     const to = appt.portal_id ? await storeRecipients(appt.portal_id) : [];
     if (!to.length) {

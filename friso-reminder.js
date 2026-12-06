@@ -3,7 +3,9 @@
 // No PHC, uma FS de para-brisas que leva friso traz os dois códigos na
 // coluna "ref" separados por ";" (ex.: 2459AGSMV6P;2459ASMST). As que trazem
 // só o eurocode do para-brisas aparecem aqui para a equipa responder:
-//   NÃO GASTA      → fica registado na FS e deixa de aparecer
+//   NÃO GASTA      → fica registado na FS e o eurocode fica memorizado: as
+//                    FS com esse para-brisas deixam de aparecer (corrige-se
+//                    em Admin → 🔧 Frisos)
 //   NÃO SEI        → sai por hoje e volta a aparecer amanhã
 //   PRECISA FRISO  → fica registado e a loja recebe um email (noreply)
 (function () {
@@ -13,6 +15,9 @@
   const CHECK_EVERY_MS = 60 * 1000;
   const API = '/.netlify/functions/friso-check';
   let decisions = {}; // id → 'nao_gasta' | 'precisa' (vindas do servidor)
+  // Memória: eurocodes (sem # / *) que alguém já disse que não gastam friso.
+  // Corrige-se em Admin → 🔧 Frisos.
+  let naoGasta = new Set();
 
   function portalKey() {
     return String(window.activePortalId || window.portalConfig?.id || 'x');
@@ -35,7 +40,10 @@
       const pid = window.activePortalId || window.portalConfig?.id;
       const res = await fetch(API + (pid ? `?portal_id=${encodeURIComponent(pid)}` : ''), { headers: authHeaders() });
       const json = await res.json();
-      if (json.success) decisions = json.decisions || {};
+      if (json.success) {
+        decisions = json.decisions || {};
+        naoGasta = new Set((json.nao_gasta || []).map(k => String(k).toUpperCase()));
+      }
     } catch (_e) { /* sem rede: mostra o que houver */ }
   }
 
@@ -78,7 +86,9 @@
     // Se alguém já escreveu algo sobre o friso, não incomoda
     if (/fris/i.test(`${a.notes || ''} ${a.observations || ''}`)) return false;
     const codes = codesOf(refOf(a));
-    return codes.length === 1 && isWindscreen(codes[0]);
+    if (codes.length !== 1 || !isWindscreen(codes[0])) return false;
+    // Este para-brisas já foi dado como "não gasta friso" noutra FS
+    return !naoGasta.has(codes[0].replace(/\s+/g, ''));
   }
 
   function list() {
@@ -165,7 +175,11 @@
         if (json.sent) toastMsg(`🔧 Loja avisada por email (${json.sent} destinatário${json.sent === 1 ? '' : 's'}).`, 'success');
         else toastMsg(json.warning || 'Registado, mas o email não saiu — avise a loja.', 'error');
       } else {
-        toastMsg('Registado: não gasta friso.', 'success');
+        // As outras FS com o mesmo para-brisas saem também da lista
+        if (json.code_key) naoGasta.add(String(json.code_key).toUpperCase());
+        toastMsg(json.memorized
+          ? `Registado: não gasta friso. O eurocode ${json.memorized} fica memorizado.`
+          : 'Registado: não gasta friso.', 'success');
       }
       render();
     } catch (e) {
