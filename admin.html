@@ -34,6 +34,7 @@
       <button class="nav-tab admin-only-tab" data-tab="users">👤 Utilizadores <span id="requestsBadge" style="display:none;background:#f59e0b;color:#fff;font-size:11px;font-weight:800;padding:1px 7px;border-radius:10px;margin-left:4px;vertical-align:middle;"></span></button>
       <button class="nav-tab admin-only-tab" data-tab="clients">🤝 Clientes</button>
       <button class="nav-tab admin-only-tab" data-tab="frisos">🔧 Frisos</button>
+      <button class="nav-tab admin-only-tab" data-tab="backup">💾 Backup</button>
       <button class="nav-tab admin-only-tab" data-tab="import">📥 Importar Excel</button>
       <button class="nav-tab admin-only-tab" data-tab="settings">⚙️ Configurações</button>
       <button class="nav-tab" data-tab="reports">📊 Relatórios</button>
@@ -245,6 +246,46 @@
             <tr><td colspan="6" class="loading">A carregar...</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Tab Content: Backup da base de dados -->
+    <div id="backupTab" class="tab-content">
+      <style>
+        .bk-opts { display:flex; flex-direction:column; gap:8px; margin:12px 0 4px; font-size:14px; }
+        .bk-opts small { color:#6b7280; display:block; margin-left:24px; }
+        .bk-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 4px; font-size:13px; color:#475569; border-bottom:1px solid #e5e7eb; margin-bottom:8px; }
+        .bk-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:6px; }
+        .bk-row { display:flex; align-items:baseline; gap:8px; padding:7px 10px; border:1px solid #e5e7eb; border-radius:8px; background:#fff; cursor:pointer; font-size:13px; flex-wrap:wrap; }
+        .bk-row.heavy { background:#fffbeb; border-color:#fde68a; }
+        .bk-name { font-family:monospace; font-weight:700; color:#0f172a; }
+        .bk-meta { color:#6b7280; font-size:12px; }
+        .bk-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:16px 0 8px; }
+        .bk-track { height:10px; background:#e5e7eb; border-radius:999px; overflow:hidden; }
+        .bk-bar { height:100%; width:0; background:linear-gradient(90deg,#0b2d64,#2563eb); transition:width .3s; }
+        #bkStatus { font-size:13px; color:#334155; margin-top:6px; }
+      </style>
+      <div class="content-header">
+        <h2>💾 Backup</h2>
+        <button type="button" class="btn-secondary" onclick="backupAdmin.load()">↻ Atualizar lista</button>
+      </div>
+      <div class="cl-card">
+        <div class="cl-card__title">Cópia da base de dados da agenda</div>
+        <p class="cl-card__hint">Descarrega um ficheiro <b>.sql</b> com as tabelas escolhidas (estrutura e dados), que se restaura numa base PostgreSQL vazia com <code>psql "&lt;ligação&gt;" -f ficheiro.sql</code>. Não altera nada na agenda. As tabelas a amarelo guardam anexos e imagens: ficam de fora por omissão, porque tornam o ficheiro muito grande.</p>
+        <div class="bk-opts">
+          <label><input type="checkbox" id="bkAnon"> <b>Versão para testes</b> (para dar a outra pessoa)
+            <small>Todas as passwords passam a <code>teste1234</code>; tokens, chaves e segredos são apagados; telefones e NIF são trocados por valores fictícios. Nomes, moradas e matrículas ficam.</small></label>
+        </div>
+        <p class="cl-card__hint" style="margin:10px 0 0;color:#b45309;"><b>Atenção:</b> sem a versão para testes, o ficheiro tem dados pessoais de clientes e as passwords cifradas. Guarde-o num sítio seguro e não o envie por email.</p>
+      </div>
+      <div id="bkTables"><div class="loading">Abra este separador para ver as tabelas.</div></div>
+      <div class="bk-actions">
+        <button type="button" class="btn-primary" id="bkRun" onclick="backupAdmin.run()" disabled>💾 Fazer backup e descarregar</button>
+        <span id="bkSummary" style="font-size:13px;color:#475569;"></span>
+      </div>
+      <div id="bkProgress" style="display:none;">
+        <div class="bk-track"><div class="bk-bar" id="bkBar"></div></div>
+        <div id="bkStatus"></div>
       </div>
     </div>
 
@@ -979,6 +1020,7 @@
   <script src="admin-coord-only.js?v=2026-05-01"></script>
   <script src="admin-clients.js?v=2026-12-03"></script>
   <script src="admin-frisos.js?v=2026-12-06"></script>
+  <script src="admin-backup.js?v=2026-12-07"></script>
   <script>
   // ── Check-in Monitor ──────────────────────────────────────────────────────
   (function () {
