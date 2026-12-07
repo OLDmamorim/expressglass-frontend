@@ -1050,6 +1050,23 @@ const statusBarColors = { NE:'#EF4444', VE:'#F59E0B', ST:'#10B981' };
 // === TIPO DE PORTAL (loja vs sm) ===
 function isLoja() { return window.portalConfig?.portalType === 'loja'; }
 
+// === RECLAMAÇÕES ===
+// Marcada à mão (claim true/false) ou detetada: serviço RECL ou "RECLAMAÇÃO"
+// no texto vindo do PHC. Conta como serviço e para o objetivo como os outros.
+const CLAIM_REASONS = {
+  infiltracao: 'Infiltração', ruido: 'Ruído', vidro_defeito: 'Vidro com defeito',
+  friso: 'Friso / acabamento', sensor: 'Sensor / calibragem', outro: 'Outro'
+};
+function isClaim(a) {
+  if (!a) return false;
+  if (a.claim === true) return true;
+  if (a.claim === false) return false;
+  if (codigoServico(a.service) === 'RECL') return true;
+  return /reclama[cç][aã]o/i.test([a.notes, a.client_name, a.extra].filter(x => typeof x === 'string').join(' '));
+}
+window.isClaim = isClaim;
+window.CLAIM_REASONS = CLAIM_REASONS;
+
 // Serviços que são só mão de obra: não levam peça nova, por isso não
 // encomendam, não movimentam nem consomem stock.
 //   REP  reparação — arranjo manual do vidro que já lá está
@@ -1773,8 +1790,10 @@ function buildDaySummary(dayDate, isMobile) {
     window.teamCheckin?._scheduleCheckoutReminder?.();
   }
 
+  const _claimsDia = items.filter(isClaim).length;
   return `<div class="day-summary">
-    <span class="ds-item" title="Serviços agendados">📋 ${totalServiceCount}</span>
+    <span class="ds-item" title="Serviços agendados (as reclamações contam como serviço)">📋 ${totalServiceCount}</span>
+    ${_claimsDia ? `<span class="ds-item" style="color:#dc2626;font-weight:800;" title="Reclamações neste dia (já incluídas no total de serviços)">⚠️ ${_claimsDia} recl.</span>` : ''}
     <span class="ds-item" title="${Math.round(totalKm)}km rota + ~${returnKm}km regresso">🛣️ ${Math.round(totalKmWithReturn)} km</span>
     <span class="ds-item" title="Viagem: ${travelStr} (incl. ~${returnStr} regresso) — fonte: ${sourceLabel}">🚐 ${travelStr}</span>
     <span class="ds-item" title="Execução dos ${items.length} serviços">🔧 ${svcStr}</span>
@@ -3105,9 +3124,16 @@ function editAppointment(id) {
   (function() {
     var claim = document.getElementById('claimGroup');
     if (!claim) return;
-    var isRecl = appointment.service === 'RECL';
+    var isRecl = isClaim(appointment);
+    var box = document.getElementById('appointmentClaim');
+    if (box) {
+      box.checked = isRecl && appointment.service !== 'RECL';
+      box.dataset.wasClaim = isRecl ? '1' : '';
+    }
     claim.style.display = isRecl ? 'block' : 'none';
     window.resetClaimFields && window.resetClaimFields();
+    var rs = document.getElementById('appointmentClaimReason');
+    if (rs && isRecl) rs.value = appointment.claim_reason || '';
     if (isRecl && appointment.claim_ref) {
       var y = document.getElementById('claimOpenedYes'); if (y) y.checked = true;
       var wrap = document.getElementById('claimRefWrap'); if (wrap) wrap.style.display = 'block';
@@ -3212,6 +3238,8 @@ function cancelEdit() {
   if (ctg) ctg.style.display = 'none';
   var clg = document.getElementById('claimGroup');
   if (clg) clg.style.display = 'none';
+  var clb = document.getElementById('appointmentClaim');
+  if (clb) { clb.checked = false; clb.dataset.wasClaim = ''; }
   window.resetClaimFields && window.resetClaimFields();
   var extraCont = document.getElementById('extraServicesContainer');
   if (extraCont) extraCont.innerHTML = '';
@@ -3276,7 +3304,8 @@ function buildDesktopCard(a){
   // Não mostrar notas que contenham o JSON interno (eurocode/photo_url/history)
   const _notesClean = (a.notes && /"eurocode"|"photo_url"|"history"/.test(a.notes)) ? null : a.notes;
   // Reclamação: mostrar sempre o nº da FS aberta
-  const _claimTag = (a.service === 'RECL' && a.claim_ref) ? `⚠️ Recl. FS${a.claim_ref}` : null;
+  const _isClaim = isClaim(a);
+  const _claimTag = (_isClaim && a.claim_ref) ? `⚠️ Recl. FS${a.claim_ref}` : null;
   const sub = loja
     ? [clientNameStr, _extraDisplay, _notesClean, _claimTag, a.n_obra ? `FS${a.n_obra}` : null].filter(Boolean).join(' | ')
     : [isRecalibra ? null : a.locality, clientNameStr, _extraDisplay, _notesClean, _claimTag, a.n_obra ? `FS${a.n_obra}` : null].filter(Boolean).join(' | ');
@@ -3331,13 +3360,15 @@ function buildDesktopCard(a){
 
   const execBadge = (canExecDesk && !isPreAgendado && a.date) ? `
     <div class="dc-exec-row" data-id="${a.id}">
-      <button class="dc-exec-btn ${a.executed === false && a.not_done_reason ? 'dc-exec-ne' : ''}" data-exec="false" data-id="${a.id}">✗ N. Realizado</button>
-      <button class="dc-exec-btn ${a.executed === true ? 'dc-exec-st' : ''}" data-exec="true" data-id="${a.id}">✓ Realizado</button>
+      <button class="dc-exec-btn ${a.executed === false && a.not_done_reason ? 'dc-exec-ne' : ''}" data-exec="false" data-id="${a.id}">${_isClaim ? '✗ Não resolvida' : '✗ N. Realizado'}</button>
+      <button class="dc-exec-btn ${a.executed === true ? 'dc-exec-st' : ''}" data-exec="true" data-id="${a.id}">${_isClaim ? '✓ Reclamação resolvida' : '✓ Realizado'}</button>
     </div>${motivoDesktop}` : '';
 
-  // Dias aberto (desde createdAt)
-  const _diasAberto = a.createdAt ? (() => {
-    const d = new Date(a.createdAt); d.setHours(0,0,0,0);
+  // Dias aberto (desde createdAt). Numa reclamação contam desde que foi
+  // aberta (claim_at), não desde a FS original do serviço.
+  const _abertoDesde = _isClaim ? a.claim_at : a.createdAt;
+  const _diasAberto = _abertoDesde ? (() => {
+    const d = new Date(_abertoDesde); d.setHours(0,0,0,0);
     const hoje = new Date(); hoje.setHours(0,0,0,0);
     return Math.floor((hoje - d) / 86400000);
   })() : 0;
@@ -3378,6 +3409,7 @@ function buildDesktopCard(a){
       </div>` : ''}
       <div class="dc-meta" data-ms-patched="1">
         ${getAllServices(a).map(s => `<span class="dc-badge">${s.service||''}</span>`).join('')}
+        ${_isClaim ? `<span class="dc-calib-badge" style="background:#dc2626 !important;color:#fff !important;-webkit-text-fill-color:#fff;">⚠️ RECLAMAÇÃO${a.claim_reason && CLAIM_REASONS[a.claim_reason] ? ' · ' + CLAIM_REASONS[a.claim_reason].toUpperCase() : ''}</span>` : ''}
         ${a.calibration ? '<span class="dc-calib-badge">⊕ CALIB</span>' : ''}
         ${a.first_of_day ? '<span class="dc-calib-badge" style="background:#f59e0b;color:#fff;">⭐ 1.º SERVIÇO</span>' : ''}
         ${a.second_of_day ? '<span class="dc-calib-badge" style="background:#f97316;color:#fff;">⭐ 2.º SERVIÇO</span>' : ''}

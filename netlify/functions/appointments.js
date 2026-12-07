@@ -131,6 +131,8 @@ const CAMPOS_HISTORICO = [
   ['order_ref',           'Nº de encomenda'],
   ['reception_ref',       'Nº de receção'],
   ['reception_date',      'Data de receção'],
+  ['claim',               'Reclamação'],
+  ['claim_reason',        'Motivo da reclamação'],
   ['claim_ref',           'FS de reclamação'],
   ['custom_service_time', 'Tempo personalizado'],
   ['comp_sales_desc',     'Venda complementar'],
@@ -205,6 +207,15 @@ exports.handler = async (event) => {
   try {
     await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_ref TEXT`);
   } catch(migErr) { console.warn('Migration claim_ref warning:', migErr.message); }
+
+  // Reclamação em qualquer tipo de serviço. claim NULL = deteção automática
+  // (serviço RECL ou "RECLAMAÇÃO" no texto); TRUE/FALSE = marcado à mão.
+  try {
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim BOOLEAN`);
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_reason TEXT`);
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_at TIMESTAMPTZ`);
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_resolved_at TIMESTAMPTZ`);
+  } catch(migErr) { console.warn('Migration claim warning:', migErr.message); }
 
   try {
     await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reception_date DATE`);
@@ -432,6 +443,7 @@ exports.handler = async (event) => {
                  a.calibration, a.first_of_day, a.second_of_day, a.not_done_reason, a.commercial_user_id,
                  a.return_km, a.return_time, a.client_name, a.damage_details, a.glass_removed, a.glass_removed_date,
                  a.custom_service_time, a.foreign_plate, a.extra_services, a.n_obra, a.claim_ref,
+                 a.claim, a.claim_reason, a.claim_at, a.claim_resolved_at,
                  a.order_ref, a.glass_eurocode, a.reception_ref, a.reception_date,
                  a.comp_sales_desc, a.comp_sales_nif, a.comp_sales_name, a.comp_sales_faturado,
                  a.created_at, a.updated_at, a.not_done_at, a.portal_id,
@@ -475,6 +487,7 @@ exports.handler = async (event) => {
                a.calibration, a.first_of_day, a.second_of_day, a.not_done_reason, a.commercial_user_id,
                a.return_km, a.return_time, a.client_name, a.damage_details, a.glass_removed, a.glass_removed_date,
                a.custom_service_time, a.foreign_plate, a.extra_services, a.n_obra, a.claim_ref,
+                 a.claim, a.claim_reason, a.claim_at, a.claim_resolved_at,
                a.order_ref, a.glass_eurocode, a.reception_ref, a.reception_date,
                a.comp_sales_desc, a.comp_sales_nif, a.comp_sales_name, a.comp_sales_faturado,
                a.created_at, a.updated_at, a.not_done_at, a.portal_id,
@@ -544,9 +557,10 @@ exports.handler = async (event) => {
           not_done_reason, commercial_user_id, return_km, return_time, client_name, damage_details,
           glass_removed_date, custom_service_time, foreign_plate, extra_services, n_obra,
           order_ref, glass_eurocode, portal_id, created_at, updated_at,
-          comp_sales_desc, comp_sales_nif, comp_sales_name, comp_sales_faturado, claim_ref
+          comp_sales_desc, comp_sales_nif, comp_sales_name, comp_sales_faturado, claim_ref,
+          claim, claim_reason, claim_at
         ) VALUES (
-          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41
+          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44
         ) RETURNING *
       `;
       // Nunca gravar o JSON interno (eurocode/photo_url/history) no campo notas
@@ -585,8 +599,12 @@ exports.handler = async (event) => {
         data.comp_sales_nif || null,
         data.comp_sales_name || null,
         data.comp_sales_faturado === true,
-        // Nº da FS de reclamação — só faz sentido no serviço RECL
-        data.service === 'RECL' ? (data.claim_ref ? String(data.claim_ref).trim() : null) : null
+        // Nº da FS de reclamação — só faz sentido no serviço RECL ou marcado como reclamação
+        (data.service === 'RECL' || data.claim === true) ? (data.claim_ref ? String(data.claim_ref).trim() : null) : null,
+        typeof data.claim === 'boolean' ? data.claim : null,
+        (data.claim === true || data.service === 'RECL') ? (data.claim_reason || null) : null,
+        // Os dias em aberto de uma reclamação contam a partir daqui, não da FS original
+        (data.claim === true || data.service === 'RECL') ? new Date().toISOString() : null
       ];
       const { rows } = await pool.query(q, v);
       await auditLog({
@@ -647,6 +665,29 @@ exports.handler = async (event) => {
         ? (existing.not_done_reason ? (existing.not_done_at || new Date().toISOString()) : new Date().toISOString())
         : (existing.not_done_at || null);
 
+      // Reclamação: marcada à mão (claim TRUE/FALSE) ou detetada (serviço RECL
+      // ou "RECLAMAÇÃO" no texto). Conta como serviço e para o objetivo; aqui só
+      // se regista quando abriu e quando ficou resolvida.
+      const claimVal = data.claim !== undefined
+        ? (typeof data.claim === 'boolean' ? data.claim : null)
+        : (existing.claim === undefined ? null : existing.claim);
+      const claimActive = (function() {
+        if (claimVal === true) return true;
+        if (claimVal === false) return false;
+        const svc = data.service !== undefined ? data.service : existing.service;
+        if (svc === 'RECL') return true;
+        const txt = [
+          data.notes !== undefined ? data.notes : existing.notes,
+          data.client_name !== undefined ? data.client_name : existing.client_name,
+          data.extra !== undefined ? data.extra : existing.extra
+        ].filter(x => typeof x === 'string').join(' ');
+        return /reclama[cç][aã]o/i.test(txt);
+      })();
+      const claimAtVal = claimActive ? (existing.claim_at || new Date().toISOString()) : null;
+      const claimResolvedAtVal = (claimActive && executedVal === true)
+        ? (existing.executed === true && existing.claim_resolved_at ? existing.claim_resolved_at : new Date().toISOString())
+        : null;
+
       const q = `
         UPDATE appointments SET
           date = $1, period = $2, plate = $3, car = $4,
@@ -659,7 +700,8 @@ exports.handler = async (event) => {
           return_km = $25, return_time = $26, client_name = $27, damage_details = $28, glass_removed = $29, extra_services = $30,
           glass_removed_date = $31, n_obra = $32, updated_at = $33, not_done_at = $36, reception_ref = $37,
           comp_sales_desc = $38, comp_sales_nif = $39, comp_sales_name = $40, comp_sales_faturado = $41,
-          order_ref = $42, glass_eurocode = $43, custom_service_time = $44, claim_ref = $45
+          order_ref = $42, glass_eurocode = $43, custom_service_time = $44, claim_ref = $45,
+          claim = $46, claim_reason = $47, claim_at = $48, claim_resolved_at = $49
         WHERE id = $34 AND portal_id = $35
         RETURNING *
       `;
@@ -709,13 +751,18 @@ exports.handler = async (event) => {
         data.custom_service_time !== undefined
           ? (data.custom_service_time ? parseInt(data.custom_service_time) : null)
           : (existing.custom_service_time || null),
-        // Nº da FS de reclamação: limpa-se quando o serviço deixa de ser RECL
+        // Nº da FS de reclamação: limpa-se quando deixa de ser reclamação
         (function() {
-          const svc = data.service !== undefined ? data.service : existing.service;
-          if (svc !== 'RECL') return null;
+          if (!claimActive) return null;
           if (data.claim_ref !== undefined) return data.claim_ref ? String(data.claim_ref).trim() : null;
           return existing.claim_ref || null;
-        })()
+        })(),
+        claimVal,
+        claimActive
+          ? (data.claim_reason !== undefined ? (data.claim_reason || null) : (existing.claim_reason || null))
+          : null,
+        claimAtVal,
+        claimResolvedAtVal
       ];
       const { rows } = await pool.query(q, v);
       if (!rows.length) return { statusCode: 404, headers, body: JSON.stringify({ success: false, error: 'Agendamento não encontrado' }) };

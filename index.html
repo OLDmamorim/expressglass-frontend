@@ -514,6 +514,16 @@
               </select>
               <!-- Reclamação: pede (sem obrigar) o nº da FS da ficha aberta -->
               <div id="claimGroup" style="display:none;margin-top:8px;padding:10px 12px;border:1.5px solid #fcd34d;background:#fffbeb;border-radius:8px;">
+                <label for="appointmentClaimReason" style="font-size:12px;font-weight:700;color:#92400e;display:block;margin-bottom:6px;">Motivo da reclamação</label>
+                <select id="appointmentClaimReason" style="width:100%;padding:8px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;margin-bottom:10px;background:#fff;">
+                  <option value="">— Escolher (opcional) —</option>
+                  <option value="infiltracao">Infiltração</option>
+                  <option value="ruido">Ruído</option>
+                  <option value="vidro_defeito">Vidro com defeito</option>
+                  <option value="friso">Friso / acabamento</option>
+                  <option value="sensor">Sensor / calibragem</option>
+                  <option value="outro">Outro</option>
+                </select>
                 <label style="font-size:12px;font-weight:700;color:#92400e;display:block;margin-bottom:6px;">Já foi aberta ficha de reclamação?</label>
                 <div style="display:flex;gap:14px;margin-bottom:8px;">
                   <label style="display:flex;align-items:center;gap:5px;font-size:13px;color:#374151;cursor:pointer;">
@@ -559,7 +569,17 @@
                 <option value="A">🚌 Autocarro</option>
               </select>
             </div>
-            <div class="form-group"></div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <!-- Reclamação em qualquer tipo de serviço (PB, LT…): conta como serviço
+                   e para o objetivo, mas o cartão passa a pedir "Reclamação resolvida" -->
+              <label class="toggle-card" for="appointmentClaim" style="width:100%;box-sizing:border-box;border-color:#fca5a5;">
+                <input type="checkbox" id="appointmentClaim" />
+                <span class="toggle-card-ui">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </span>
+                <span class="toggle-card-label">⚠️ Reclamação</span>
+              </label>
+            </div>
           </div>
 
           <!-- LINHA 5: Dois quadrados — Calibragem + Primeiro serviço do dia -->

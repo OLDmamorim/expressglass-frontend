@@ -34,6 +34,7 @@
       <button class="nav-tab admin-only-tab" data-tab="users">👤 Utilizadores <span id="requestsBadge" style="display:none;background:#f59e0b;color:#fff;font-size:11px;font-weight:800;padding:1px 7px;border-radius:10px;margin-left:4px;vertical-align:middle;"></span></button>
       <button class="nav-tab admin-only-tab" data-tab="clients">🤝 Clientes</button>
       <button class="nav-tab admin-only-tab" data-tab="frisos">🔧 Frisos</button>
+      <button class="nav-tab admin-only-tab" data-tab="reclamacoes">⚠️ Reclamações</button>
       <button class="nav-tab admin-only-tab" data-tab="backup">💾 Backup</button>
       <button class="nav-tab admin-only-tab" data-tab="import">📥 Importar Excel</button>
       <button class="nav-tab admin-only-tab" data-tab="settings">⚙️ Configurações</button>
@@ -244,6 +245,86 @@
           </thead>
           <tbody id="frisosTableBody">
             <tr><td colspan="6" class="loading">A carregar...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab Content: Reclamações -->
+    <div id="reclamacoesTab" class="tab-content">
+      <style>
+        .rc-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:14px 0; }
+        .rc-bar input { flex:1; min-width:220px; padding:9px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+        .rc-bar select { padding:9px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+        .rc-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:14px 0; }
+        .rc-kpi { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:2px; }
+        .rc-kpi b { font-size:24px; color:#0f172a; }
+        .rc-kpi span { font-size:12px; color:#6b7280; }
+        .rc-kpi.rc-open b { color:#dc2626; }
+        .rc-kpi.rc-ok b { color:#059669; }
+        .rc-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:800; white-space:nowrap; }
+        .rc-badge.open { background:#fee2e2; color:#991b1b; }
+        .rc-badge.ok { background:#dcfce7; color:#166534; }
+        .rc-small { font-size:12px; color:#6b7280; }
+        .rc-h3 { margin:20px 0 8px; font-size:15px; color:#0f172a; }
+      </style>
+      <div class="content-header">
+        <h2>⚠️ Reclamações</h2>
+        <button type="button" class="btn-secondary" onclick="reclamacoesAdmin.load()">↻ Atualizar</button>
+      </div>
+      <div class="cl-card">
+        <div class="cl-card__title">Reclamações por loja e equipa</div>
+        <p class="cl-card__hint">Contam como serviço e para o objetivo, como os outros: aqui vêem-se à parte. Entram os serviços marcados com <b>⚠️ Reclamação</b>, os do tipo <b>RECL</b> e os que trazem "RECLAMAÇÃO" no texto do PHC. O tempo a resolver conta desde que a reclamação foi aberta até alguém carregar em <b>Reclamação resolvida</b>.</p>
+      </div>
+      <div class="rc-bar">
+        <select id="rcDays" onchange="reclamacoesAdmin.load()">
+          <option value="30">Últimos 30 dias</option>
+          <option value="90" selected>Últimos 90 dias</option>
+          <option value="180">Últimos 6 meses</option>
+          <option value="365">Último ano</option>
+        </select>
+      </div>
+      <div class="rc-kpis" id="rcKpis"></div>
+      <h3 class="rc-h3">Por loja / equipa</h3>
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Loja / equipa</th>
+              <th style="text-align:center">Total</th>
+              <th style="text-align:center">Em aberto</th>
+              <th style="text-align:center">Resolvidas</th>
+              <th style="text-align:center">Tempo médio</th>
+              <th>Motivos</th>
+            </tr>
+          </thead>
+          <tbody id="rcSummaryBody"></tbody>
+        </table>
+      </div>
+      <h3 class="rc-h3">Lista</h3>
+      <div class="rc-bar">
+        <input id="rcSearch" type="search" placeholder="Procurar matrícula, viatura, loja, FS ou motivo…" oninput="reclamacoesAdmin.render()">
+        <select id="rcFilter" onchange="reclamacoesAdmin.render()">
+          <option value="all">Todas</option>
+          <option value="open">Em aberto</option>
+          <option value="done">Resolvidas</option>
+        </select>
+      </div>
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Matrícula</th>
+              <th>Loja / equipa</th>
+              <th>Motivo</th>
+              <th>Aberta</th>
+              <th>Agendada</th>
+              <th>Estado</th>
+              <th style="text-align:center">Dias</th>
+            </tr>
+          </thead>
+          <tbody id="rcTableBody">
+            <tr><td colspan="7" class="loading">A carregar...</td></tr>
           </tbody>
         </table>
       </div>
@@ -1021,6 +1102,7 @@
   <script src="admin-clients.js?v=2026-12-03"></script>
   <script src="admin-frisos.js?v=2026-12-06"></script>
   <script src="admin-backup.js?v=2026-12-07"></script>
+  <script src="admin-reclamacoes.js?v=2026-12-07"></script>
   <script>
   // ── Check-in Monitor ──────────────────────────────────────────────────────
   (function () {

@@ -86,10 +86,12 @@ const telBtn = phone ? `
   const hourBadge = isRecalibra
     ? `<button onclick="event.stopPropagation();window.openRecalibraHourPicker('${a.id}')" style="display:inline-flex;align-items:center;gap:6px;background:${a.period?'#0f766e':'rgba(0,0,0,0.25)'};color:#fff !important;-webkit-text-fill-color:#fff;border:none;border-radius:8px;padding:5px 14px;font-size:15px;font-weight:800;cursor:pointer;margin:4px 0;">🕐 ${a.period || 'Definir hora'}</button>`
     : '';
+  const _mIsClaim = window.isClaim ? window.isClaim(a) : false;
   const chips = [
     (a.period && !isRecalibra) ? `<span class="m-chip">${a.period}</span>` : '',
     ..._allSvcs.map(function(s) { return `<span class="m-chip">${s}</span>`; }),
     !isLoja() && !isRecalibra && a.locality ? `<span class="m-chip">${a.locality}</span>` : '',
+    _mIsClaim ? `<span class="m-chip" style="background:#dc2626;color:#fff;-webkit-text-fill-color:#fff;font-weight:800;">⚠️ RECLAMAÇÃO</span>` : '',
     a.calibration ? `<span class="m-chip m-chip-calib">⊕ CALIB</span>` : '',
     a.first_of_day ? `<span class="m-chip" style="background:#f59e0b;color:#fff;font-weight:700;">⭐ 1.º</span>` : '',
     a.second_of_day ? `<span class="m-chip" style="background:#f97316;color:#fff;font-weight:700;">⭐ 2.º</span>` : ''
@@ -100,7 +102,7 @@ const telBtn = phone ? `
   const _mRole = window.authClient?.getUser?.()?.role;
   // Não mostrar notas que contenham o JSON interno (eurocode/photo_url/history)
   const _mNotesClean = (a.notes && /"eurocode"|"photo_url"|"history"/.test(a.notes)) ? null : a.notes;
-  const _mClaimTag = (a.service === 'RECL' && a.claim_ref) ? `⚠️ Recl. FS${a.claim_ref}` : null;
+  const _mClaimTag = (_mIsClaim && a.claim_ref) ? `⚠️ Recl. FS${a.claim_ref}` : null;
   const notes = [a.client_name, _extraDisp, _mNotesClean, _mClaimTag, a.n_obra ? `FS${a.n_obra}` : null].filter(Boolean).map(t => `<div class="m-info">${t}</div>`).join('');
   const mEncRecFooter = ''; // movido para o semáforo de stock (coluna direita)
   const damageRow = a.damage_details ? `<div class="m-info" style="font-style:italic;opacity:0.85;">🔍 ${a.damage_details}</div>` : '';
@@ -140,17 +142,19 @@ const telBtn = phone ? `
     <div class="m-status-row">
       <button class="m-status-btn ${isNaoRealizado ? 'm-status-active-ne' : ''}" data-exec="false" data-id="${a.id}">
         <span class="m-status-dot m-dot-ne"></span>
-        N. Realizado
+        ${_mIsClaim ? 'Não resolvida' : 'N. Realizado'}
       </button>
       <button class="m-status-btn ${isRealizado ? 'm-status-active-st' : ''}" data-exec="true" data-id="${a.id}">
         <span class="m-status-dot m-dot-st"></span>
-        Realizado
+        ${_mIsClaim ? 'Reclamação resolvida' : 'Realizado'}
       </button>
     </div>${motivoBadge}` : '';
 
   // Dias aberto mobile
-  const _mDiasAberto = a.createdAt ? (() => {
-    const d = new Date(a.createdAt); d.setHours(0,0,0,0);
+  // Numa reclamação contam desde que foi aberta (claim_at), não desde a FS original
+  const _mAbertoDesde = _mIsClaim ? a.claim_at : a.createdAt;
+  const _mDiasAberto = _mAbertoDesde ? (() => {
+    const d = new Date(_mAbertoDesde); d.setHours(0,0,0,0);
     const hoje = new Date(); hoje.setHours(0,0,0,0);
     return Math.floor((hoje - d) / 86400000);
   })() : 0;
@@ -1356,9 +1360,20 @@ function bootApp() {
       custom_service_time: document.getElementById('appointmentService')?.value === 'OUT'
         ? (parseInt(document.getElementById('appointmentCustomTime')?.value) || null)
         : null,
-      claim_ref: document.getElementById('appointmentService')?.value === 'RECL'
-        ? ((document.getElementById('appointmentClaimRef')?.value || '').trim() || null)
-        : null,
+      ...(function() {
+        var svc = document.getElementById('appointmentService')?.value;
+        var box = document.getElementById('appointmentClaim');
+        var checked = !!box?.checked;
+        var on = svc === 'RECL' || checked;
+        // Desligada à mão numa reclamação detetada → false (deixa de contar);
+        // nunca tocada → null (fica a deteção automática pelo texto).
+        var claim = checked ? true : (box?.dataset.wasClaim === '1' ? false : null);
+        return {
+          claim: claim,
+          claim_reason: on ? (document.getElementById('appointmentClaimReason')?.value || null) : null,
+          claim_ref: on ? ((document.getElementById('appointmentClaimRef')?.value || '').trim() || null) : null
+        };
+      })(),
       foreign_plate: document.getElementById('foreignPlate')?.checked || false,
       extra_services: typeof _readExtraServices === 'function' ? _readExtraServices() : [],
       comp_sales_desc: document.getElementById('hasCompSales')?.checked
@@ -2253,11 +2268,10 @@ document.addEventListener('change', function(e) {
   if (e.target.id === 'appointmentService') {
     var grp = document.getElementById('customServiceTimeGroup');
     if (grp) grp.style.display = e.target.value === 'OUT' ? 'block' : 'none';
-    var claim = document.getElementById('claimGroup');
-    if (claim) {
-      claim.style.display = e.target.value === 'RECL' ? 'block' : 'none';
-      if (e.target.value !== 'RECL') window.resetClaimFields && window.resetClaimFields();
-    }
+    window.syncClaimGroup && window.syncClaimGroup();
+  }
+  if (e.target.id === 'appointmentClaim') {
+    window.syncClaimGroup && window.syncClaimGroup();
   }
   // Só depois de confirmar que a ficha foi aberta é que se pede o nº da FS
   if (e.target.name === 'claimOpened') {
@@ -2270,8 +2284,19 @@ document.addEventListener('change', function(e) {
   }
 });
 
+// Mostra a secção de reclamação quando o serviço é RECL ou a marca está ligada
+window.syncClaimGroup = function() {
+  var claim = document.getElementById('claimGroup');
+  if (!claim) return;
+  var svc = document.getElementById('appointmentService')?.value;
+  var on = svc === 'RECL' || !!document.getElementById('appointmentClaim')?.checked;
+  claim.style.display = on ? 'block' : 'none';
+  if (!on) window.resetClaimFields && window.resetClaimFields();
+};
+
 // Limpa a secção de reclamação (usada ao trocar de serviço e ao fechar o modal)
 window.resetClaimFields = function() {
+  var rs = document.getElementById('appointmentClaimReason'); if (rs) rs.value = '';
   var y = document.getElementById('claimOpenedYes'), n = document.getElementById('claimOpenedNo');
   if (y) y.checked = false;
   if (n) n.checked = false;
