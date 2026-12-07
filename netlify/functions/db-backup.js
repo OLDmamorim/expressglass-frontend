@@ -60,7 +60,7 @@ async function columnsOf(table) {
 async function keysOf(table) {
   const { rows } = await pool.query(`
     SELECT contype, pg_get_constraintdef(oid) AS def,
-           ARRAY(SELECT attname FROM pg_attribute
+           ARRAY(SELECT attname::text FROM pg_attribute
                   WHERE attrelid = conrelid AND attnum = ANY(conkey) ORDER BY attnum) AS cols
       FROM pg_constraint
      WHERE conrelid = $1::regclass AND contype IN ('p', 'u', 'c')
@@ -139,7 +139,8 @@ exports.handler = async (event) => {
     const cols = await columnsOf(table);
     const keys = await keysOf(table);
     const pk = keys.find((k) => k.contype === 'p');
-    const order = pk && pk.cols.length ? pk.cols.map(qi).join(', ') : 'ctid';
+    const pkCols = pk && Array.isArray(pk.cols) ? pk.cols : [];
+    const order = pkCols.length ? pkCols.map(qi).join(', ') : 'ctid';
     const { rows } = await pool.query({
       text: `SELECT ${cols.map((c) => `${qi(c.name)}::text`).join(', ')} FROM ${qi(table)}
               ORDER BY ${order} LIMIT ${PAGE_ROWS} OFFSET ${offset}`,
