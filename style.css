@@ -2313,6 +2313,13 @@ body.printing-now > *:not(#print-container-temp) {
 .lunch-modal__box.lunch-report { max-width: 860px; }
 .lunch-report__filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
 .lunch-report__filters input { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; }
+.lunch-report__portals { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.lr-portal { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; user-select: none; }
+.lr-portal:has(input:checked) { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
+.lr-portal input { margin: 0; accent-color: #2563eb; }
+.lr-portal--all { background: #f1f5f9; }
+.lunch-report__table tr.lr-newday td { border-top: 2px solid #cbd5e1; }
+.lunch-report__table .lr-portal-cell { font-weight: 600; white-space: nowrap; }
 .lunch-report__summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .lr-chip { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: #334155; }
 .lunch-report__body { overflow-x: auto; }

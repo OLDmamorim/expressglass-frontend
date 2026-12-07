@@ -433,19 +433,47 @@
     return h * 60 + m;
   }
 
+  // Armazéns que o relatório pode mostrar: os do coordenador (só SM, onde há
+  // almoços); para os outros utilizadores, o portal aberto.
+  function reportPortals() {
+    const list = (window.coordPortals || [])
+      .filter((p) => !p._readonly && (p.portalType || p.portal_type || 'sm') === 'sm');
+    if (list.length) return list.map((p) => ({ id: p.id, name: p.name || `Portal ${p.id}` }));
+    const pid = portalId();
+    return pid ? [{ id: pid, name: window.portalConfig?.name || '' }] : [];
+  }
+
+  function selectedPortals() {
+    const all = reportPortals();
+    const boxes = [...document.querySelectorAll('#lrPortals input[type="checkbox"][data-pid]')];
+    if (!boxes.length) return all;
+    const on = new Set(boxes.filter((b) => b.checked).map((b) => String(b.dataset.pid)));
+    return all.filter((p) => on.has(String(p.id)));
+  }
+
   function openReport() {
     document.getElementById('lunchReport')?.remove();
     const today = todayISO();
     const from = mondayOf(addDaysISO(today, -21));
+    const portals = reportPortals();
+    const multi = portals.length > 1;
+    // Por omissão: todos os armazéns. Guarda-se a última escolha nesta sessão.
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('eg_lunch_portals') || 'null'); } catch (_e) { saved = null; }
+    const isOn = (p) => !Array.isArray(saved) || !saved.length || saved.map(String).includes(String(p.id));
     const el = document.createElement('div');
     el.id = 'lunchReport';
     el.className = 'lunch-modal';
     el.innerHTML = `
       <div class="lunch-modal__box lunch-report" role="dialog" aria-modal="true" aria-labelledby="lunchReportTitle">
         <div class="lunch-modal__head">
-          <span id="lunchReportTitle">🍽️ Almoços${window.portalConfig?.name ? ' — ' + esc(window.portalConfig.name) : ''}</span>
+          <span id="lunchReportTitle">🍽️ Almoços${!multi && portals[0]?.name ? ' — ' + esc(portals[0].name) : ''}</span>
           <button type="button" class="lunch-modal__x" aria-label="Fechar">×</button>
         </div>
+        ${multi ? `<div class="lunch-report__portals" id="lrPortals">
+          <label class="lr-portal lr-portal--all"><input type="checkbox" id="lrAll"> Todos</label>
+          ${portals.map((p) => `<label class="lr-portal"><input type="checkbox" data-pid="${esc(p.id)}" ${isOn(p) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}
+        </div>` : ''}
         <div class="lunch-report__filters">
           <label>De <input type="date" id="lrFrom" value="${from}"></label>
           <label>a <input type="date" id="lrTo" value="${today}"></label>
@@ -461,46 +489,79 @@
     });
     el.querySelector('#lrGo').addEventListener('click', loadReport);
     el.querySelector('#lrCsv').addEventListener('click', exportCsv);
+    if (multi) {
+      const all = el.querySelector('#lrAll');
+      const boxes = [...el.querySelectorAll('#lrPortals input[data-pid]')];
+      const syncAll = () => { all.checked = boxes.every((b) => b.checked); };
+      syncAll();
+      all.addEventListener('change', () => { boxes.forEach((b) => { b.checked = all.checked; }); loadReport(); });
+      boxes.forEach((b) => b.addEventListener('change', () => { syncAll(); loadReport(); }));
+    }
     loadReport();
   }
 
+  let reportToken = 0;
   async function loadReport() {
     const from = document.getElementById('lrFrom').value;
     const to = document.getElementById('lrTo').value;
     const body = document.getElementById('lrBody');
     const summary = document.getElementById('lrSummary');
     if (!from || !to || from > to) { body.innerHTML = '<p class="lunch-report__empty">Período inválido.</p>'; return; }
+    const portals = selectedPortals();
+    const multi = reportPortals().length > 1;
+    if (multi) {
+      try { sessionStorage.setItem('eg_lunch_portals', JSON.stringify(portals.map((p) => p.id))); } catch (_e) { /* sem storage */ }
+    }
+    if (!portals.length) {
+      reportRows = [];
+      summary.innerHTML = '';
+      body.innerHTML = '<p class="lunch-report__empty">Escolha pelo menos um armazém.</p>';
+      return;
+    }
+    const token = ++reportToken;
     body.innerHTML = '<p class="lunch-report__empty">A carregar…</p>';
     try {
-      const data = await api(`?portal_id=${portalId()}&date_from=${from}&date_to=${to}&with_days=1`);
-      const lunches = new Map((data.data || []).map((r) => [r.date, r]));
-      const days = new Map((data.serviceDays || []).map((d) => [d.date, d.services]));
-      // Só desde o dia em que os almoços começaram a ser confirmados
-      const dates = [...new Set([...lunches.keys(), ...days.keys()])]
-        .filter((d) => d <= todayISO() && (d >= LUNCH_START || lunches.has(d)))
-        .sort().reverse();
-      reportRows = dates.map((date) => {
-        const r = lunches.get(date);
-        const confirmedTime = r ? timeOf(r.confirmed_at) : '';
-        const late = r && dateOf(r.confirmed_at) !== date;
-        const diff = r && r.suggested_time && !late ? minutesOf(confirmedTime) - minutesOf(r.suggested_time) : null;
-        return {
-          date,
-          weekday: WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()],
-          services: days.get(date) || 0,
-          suggested: r?.suggested_time || '',
-          suggestedLocality: r?.suggested_locality || '',
-          confirmed: confirmedTime,
-          late,
-          diff,
-          locality: r?.locality || '',
-          before: r?.before_locality || '',
-          after: r?.after_locality || '',
-          check: r ? localityCheck(r.locality, r.before_locality, r.after_locality) : null,
-          by: r?.confirmed_by_name || '',
-          ok: !!r,
-        };
+      const results = await Promise.all(portals.map((p) =>
+        api(`?portal_id=${p.id}&date_from=${from}&date_to=${to}&with_days=1`).then((data) => ({ p, data }))));
+      if (token !== reportToken) return; // entretanto houve outro pedido
+      const rows = [];
+      results.forEach(({ p, data }) => {
+        const lunches = new Map((data.data || []).map((r) => [r.date, r]));
+        const days = new Map((data.serviceDays || []).map((d) => [d.date, d.services]));
+        // Só desde o dia em que os almoços começaram a ser confirmados
+        const dates = [...new Set([...lunches.keys(), ...days.keys()])]
+          .filter((d) => d <= todayISO() && (d >= LUNCH_START || lunches.has(d)));
+        dates.forEach((date) => {
+          const r = lunches.get(date);
+          const confirmedTime = r ? timeOf(r.confirmed_at) : '';
+          const late = r && dateOf(r.confirmed_at) !== date;
+          const diff = r && r.suggested_time && !late ? minutesOf(confirmedTime) - minutesOf(r.suggested_time) : null;
+          rows.push({
+            date,
+            portal: p.name,
+            weekday: WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()],
+            services: days.get(date) || 0,
+            suggested: r?.suggested_time || '',
+            suggestedLocality: r?.suggested_locality || '',
+            confirmed: confirmedTime,
+            late,
+            diff,
+            locality: r?.locality || '',
+            before: r?.before_locality || '',
+            after: r?.after_locality || '',
+            check: r ? localityCheck(r.locality, r.before_locality, r.after_locality) : null,
+            by: r?.confirmed_by_name || '',
+            ok: !!r,
+          });
+        });
       });
+      // Ordem cronológica: dia e, dentro do dia, hora do almoço
+      // (os não confirmados ficam no fim desse dia)
+      const hourKey = (r) => (r.ok && !r.late ? r.confirmed : '') || r.suggested || '99:99';
+      rows.sort((a, b) => a.date.localeCompare(b.date)
+        || hourKey(a).localeCompare(hourKey(b))
+        || String(a.portal).localeCompare(String(b.portal), 'pt'));
+      reportRows = rows;
 
       const confirmed = reportRows.filter((r) => r.ok);
       const onTime = confirmed.filter((r) => !r.late);
@@ -511,16 +572,22 @@
       const checked = confirmed.filter((r) => r.check);
       const matches = checked.filter((r) => r.check === 'ok').length;
       summary.innerHTML = `
-        <div class="lr-chip"><strong>${confirmed.length}</strong> de ${reportRows.length} dias confirmados</div>
+        ${multi ? `<div class="lr-chip"><strong>${portals.length}</strong> ${portals.length === 1 ? 'armazém' : 'armazéns'}</div>` : ''}
+        <div class="lr-chip"><strong>${confirmed.length}</strong> de ${reportRows.length} ${multi ? 'almoços' : 'dias'} confirmados</div>
         <div class="lr-chip">Local bate com a rota <strong>${checked.length ? `${matches} de ${checked.length}` : '—'}</strong></div>
         <div class="lr-chip">Hora média <strong>${avg == null ? '—' : fmtHM(avg)}</strong></div>
         <div class="lr-chip">Mais frequente <strong>${top.length ? top.map(([l, n]) => `${esc(l)} (${n})`).join(', ') : '—'}</strong></div>`;
 
       if (!reportRows.length) { body.innerHTML = '<p class="lunch-report__empty">Sem dias com serviços neste período.</p>'; return; }
+      let lastDate = null;
       body.innerHTML = `<table class="lunch-report__table">
-        <thead><tr><th>Dia</th><th>Serv.</th><th>Sugerido</th><th>Confirmado</th><th>Dif.</th><th>Antes</th><th>Almoço</th><th>Depois</th><th>Por</th></tr></thead>
-        <tbody>${reportRows.map((r) => `<tr class="${r.ok ? '' : 'is-missing'}">
-          <td>${r.weekday} ${dm(r.date)}</td>
+        <thead><tr><th>Dia</th>${multi ? '<th>Armazém</th>' : ''}<th>Serv.</th><th>Sugerido</th><th>Confirmado</th><th>Dif.</th><th>Antes</th><th>Almoço</th><th>Depois</th><th>Por</th></tr></thead>
+        <tbody>${reportRows.map((r) => {
+          const newDay = r.date !== lastDate;
+          lastDate = r.date;
+          return `<tr class="${r.ok ? '' : 'is-missing'}${multi && newDay ? ' lr-newday' : ''}">
+          <td>${!multi || newDay ? `${r.weekday} ${dm(r.date)}` : ''}</td>
+          ${multi ? `<td class="lr-portal-cell">${esc(r.portal)}</td>` : ''}
           <td>${r.services || '—'}</td>
           <td>${esc(r.suggested || '—')}</td>
           <td>${r.ok ? esc(r.confirmed) + (r.late ? ' <em>(tardio)</em>' : '') : '<span class="lr-miss">não confirmado</span>'}</td>
@@ -529,8 +596,10 @@
           <td>${r.ok ? `<span class="lr-loc lr-loc--${r.check || 'na'}" title="${r.check === 'ok' ? 'Bate com a localidade de um dos serviços à volta do almoço' : r.check === 'diferente' ? 'Não é a localidade do serviço antes nem do serviço depois' : 'Sem serviços à volta para comparar'}">${r.check === 'ok' ? '✓' : r.check === 'diferente' ? '⚠️' : ''} ${esc(r.locality)}</span>` : '—'}</td>
           <td class="lr-ctx">${r.ok ? esc(r.after || '—') : '—'}</td>
           <td>${esc(r.by || '—')}</td>
-        </tr>`).join('')}</tbody></table>`;
+        </tr>`;
+        }).join('')}</tbody></table>`;
     } catch (e) {
+      if (token !== reportToken) return;
       body.innerHTML = `<p class="lunch-report__empty">${esc(e.message || 'Erro ao carregar')}</p>`;
     }
   }
@@ -539,8 +608,8 @@
     if (!reportRows.length) { toast('Sem dados para exportar', 'error'); return; }
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [
-      ['Data', 'Dia', 'Serviços', 'Hora sugerida', 'Localidade sugerida', 'Hora confirmada', 'Registo tardio', 'Diferença (min)', 'Localidade antes', 'Localidade do almoço', 'Localidade depois', 'Bate com a rota', 'Confirmado por'].map(q).join(';'),
-      ...reportRows.map((r) => [r.date, r.weekday, r.services, r.suggested, r.suggestedLocality, r.confirmed, r.late ? 'sim' : '', r.diff ?? '',
+      ['Data', 'Dia', 'Armazém', 'Serviços', 'Hora sugerida', 'Localidade sugerida', 'Hora confirmada', 'Registo tardio', 'Diferença (min)', 'Localidade antes', 'Localidade do almoço', 'Localidade depois', 'Bate com a rota', 'Confirmado por'].map(q).join(';'),
+      ...reportRows.map((r) => [r.date, r.weekday, r.portal, r.services, r.suggested, r.suggestedLocality, r.confirmed, r.late ? 'sim' : '', r.diff ?? '',
         r.before, r.locality, r.after, r.check === 'ok' ? 'sim' : r.check === 'diferente' ? 'não' : '', r.by].map(q).join(';')),
     ];
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
