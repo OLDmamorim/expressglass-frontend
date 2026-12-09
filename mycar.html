@@ -1412,8 +1412,8 @@ function renderDetailBody(plate) {
           </div>
         </div>` : ''}
         ${svc.notas ? `<div class="meta-item" style="grid-column:span 2">
-          <div class="meta-label">OBS</div>
-          <div class="meta-value" style="font-family:monospace;font-size:.82rem">${svc.notas}</div>
+          <div class="meta-label" title="Texto importado da FS / do email. Não vai para o cliente.">Outros</div>
+          <div class="meta-value" style="font-family:monospace;font-size:.82rem;white-space:pre-wrap">${escapeHtml(svc.notas)}</div>
         </div>` : '<div class="meta-item"></div>'}
         ${isAdvanceAuthorized(svc) ? `<div class="meta-item" style="grid-column:1/-1">
           <div class="meta-label">Autorização MyCar</div>
@@ -1432,9 +1432,9 @@ function renderDetailBody(plate) {
         </div>` : ''}
       </div>
       <div class="obs-tecnico-wrap" style="margin-bottom:10px">
-        <div class="meta-label" style="margin-bottom:4px">Obs técnico</div>
+        <div class="meta-label" style="margin-bottom:4px">Obs técnico <span style="text-transform:none;font-weight:600;color:#b45309">· visível para a Mycar ★</span></div>
         <textarea class="notes-input" id="obs-${svc.id}" rows="2"
-          placeholder="Observações do técnico…"
+          placeholder="Observações para a Mycar (aparecem no portal do cliente com uma estrela)…"
           style="width:100%;resize:vertical">${svc.obs_tecnico || ''}</textarea>
       </div>
       <div class="service-actions">

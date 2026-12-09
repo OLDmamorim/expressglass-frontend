@@ -61,6 +61,24 @@ async function ensureTable(client) {
   await client.query(`CREATE INDEX IF NOT EXISTS idx_mycar_matricula ON mycar_services(matricula)`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_mycar_status ON mycar_services(status)`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_mycar_portal ON mycar_services(portal_id)`);
+  // Uma vez só: as Obs técnico passaram a ir para o portal do cliente (com
+  // estrela). As que já lá estavam (texto colado do PHC, notas internas) vão
+  // para "Outros" (coluna notas), para o campo do técnico ficar vazio.
+  await client.query(`CREATE TABLE IF NOT EXISTS mycar_poller_state (k TEXT PRIMARY KEY, v TEXT)`);
+  const done = await client.query(`SELECT 1 FROM mycar_poller_state WHERE k = 'obs_tecnico_para_outros'`);
+  if (!done.rowCount) {
+    // Primeiro mover (limpa obs_tecnico, por isso repetir não duplica nada),
+    // só depois marcar como feito.
+    await client.query(`
+      UPDATE mycar_services
+         SET notas = CONCAT_WS(E'\\n', NULLIF(TRIM(notas), ''), 'Obs: ' || TRIM(obs_tecnico)),
+             obs_tecnico = NULL
+       WHERE obs_tecnico IS NOT NULL AND TRIM(obs_tecnico) <> ''`);
+    await client.query(
+      `INSERT INTO mycar_poller_state (k, v) VALUES ('obs_tecnico_para_outros', NOW()::text)
+       ON CONFLICT (k) DO NOTHING`
+    );
+  }
   await ensureImagesTable(client);
   await ensureNotasTables(client);
   // Serviços Mycar abertos no PHC (sem email) que só existem na agenda
