@@ -195,6 +195,14 @@
     .cal-plate.no-ne.fresh::after { content: ' • falta N.E.'; }
     @keyframes noNeBlink { 0%, 100% { background: #fef3c7; } 50% { background: #fde047; box-shadow: 0 0 0 3px rgba(250,204,21,.35); } }
     @media (prefers-reduced-motion: reduce) { .cal-plate.no-ne { animation: none; } }
+    /* Observações do técnico: estrela na matrícula, a piscar enquanto não forem lidas */
+    .obs-star { display: inline-block; margin-left: 5px; color: #f59e0b; font-size: .95em; line-height: 1; vertical-align: middle; text-shadow: 0 0 1px rgba(120,53,15,.4); }
+    .obs-star.unread { animation: obsStarBlink 1.1s ease-in-out infinite; }
+    @keyframes obsStarBlink { 0%, 100% { opacity: 1; transform: scale(1.15); } 50% { opacity: .2; transform: scale(.85); } }
+    @media (prefers-reduced-motion: reduce) { .obs-star.unread { animation: none; } }
+    .svc-obs { margin-top: 10px; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 12px; }
+    .svc-obs-title { font-size: .78rem; font-weight: 700; color: #92400e; margin-bottom: 4px; }
+    .svc-obs-text { font-size: .9rem; color: #1f2937; white-space: pre-wrap; word-break: break-word; }
     .cal-legend { display: inline-flex; gap: 12px; font-size: .76rem; font-weight: 600; color: var(--text-s); margin-right: 6px; }
     .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
     .cal-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
@@ -317,7 +325,7 @@
         <span class="sec-ico">✓</span>
         <h2>Realizados</h2>
         <span class="count" id="countMonth">0</span>
-        <span class="cal-legend"><span><i class="lg-ok"></i>Com N.E.</span><span><i class="lg-ne"></i>Falta N.E.</span></span>
+        <span class="cal-legend"><span><i class="lg-ok"></i>Com N.E.</span><span><i class="lg-ne"></i>Falta N.E.</span><span><b class="obs-star" style="margin:0">★</b>Obs. do técnico</span></span>
         <div class="month-nav">
           <button type="button" onclick="moveMonth(-1)" aria-label="Mês anterior">‹</button>
           <span class="month-label" id="monthLabel"></span>
@@ -384,6 +392,25 @@ function fmtEuro(v) { return v == null ? '—' : v.toLocaleString('pt-PT', { sty
 // N.E. escrita, ou dada verbalmente (marcado pelo técnico no mural)
 function hasNe(s) { return !!String(s.ne || '').trim() || !!s.ne_verbal; }
 function neText(s) { return s.ne || (s.ne_verbal ? 'Dada verbalmente' : ''); }
+
+// Observações do técnico: estrela na matrícula, a piscar até serem lidas
+// neste computador (volta a piscar se o técnico as mudar).
+const OBS_SEEN_KEY = 'eg_cliente_obs_vistas';
+function obsSeenMap() { try { return JSON.parse(localStorage.getItem(OBS_SEEN_KEY) || '{}') || {}; } catch (_e) { return {}; } }
+function obsSig(s) { let h = 0; const t = String(s.obs || ''); for (let i = 0; i < t.length; i += 1) h = (h * 31 + t.charCodeAt(i)) | 0; return String(h); }
+function obsUnread(s, seen) { return !!s.obs && (seen || obsSeenMap())[s.id] !== obsSig(s); }
+function markObsRead(items) {
+  const seen = obsSeenMap();
+  items.forEach(s => { if (s.obs) seen[s.id] = obsSig(s); });
+  try { localStorage.setItem(OBS_SEEN_KEY, JSON.stringify(seen)); } catch (_e) {}
+}
+function obsStar(list) {
+  const withObs = list.filter(s => s.obs);
+  if (!withObs.length) return '';
+  const seen = obsSeenMap();
+  const unread = withObs.some(s => obsUnread(s, seen));
+  return `<span class="obs-star${unread ? ' unread' : ''}" title="${unread ? 'Observações do técnico por ler' : 'Tem observações do técnico'}">★</span>`;
+}
 function weekday(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit' }); }
 
 function showMsg(id, text, kind) {
@@ -595,7 +622,7 @@ function renderPendentes(list) {
       <tbody>
         ${list.map(s => `
           <tr onclick="openDetail('${esc(s.matricula)}', 'pend')">
-            <td><span class="plate">${esc(s.matricula)}</span></td>
+            <td><span class="plate">${esc(s.matricula)}</span>${obsStar([s])}</td>
             <td class="col-hide">${esc(s.viatura || '—')}</td>
             <td class="col-hide">${esc(s.servico || '—')}</td>
             <td class="col-hide">${esc(s.wip || '—')}</td>
@@ -699,12 +726,15 @@ function renderCalendar(list) {
   const byDay = {};
   const freshPlates = new Set();
   const noNePlates = new Set(); // realizados ainda sem nota de encomenda
+  const obsByPlate = {}; // serviços de cada matrícula nesse dia (para a estrela das obs)
   for (const s of list) {
     if (!s.realizado_em) continue;
     const day = (byDay[s.realizado_em] = byDay[s.realizado_em] || []);
     if (!day.includes(s.matricula)) day.push(s.matricula);
     if (isFresh(s.id)) freshPlates.add(`${s.realizado_em}|${s.matricula}`);
     if (!hasNe(s)) noNePlates.add(`${s.realizado_em}|${s.matricula}`);
+    const ok = `${s.realizado_em}|${s.matricula}`;
+    (obsByPlate[ok] = obsByPlate[ok] || []).push(s);
   }
   const prefix = isoOf(month).slice(0, 7);
   const monthTotal = Object.entries(byDay).filter(([d]) => d.startsWith(prefix)).reduce((n, [, p]) => n + p.length, 0);
@@ -726,7 +756,7 @@ function renderCalendar(list) {
       <div class="cal-day${out ? ' out' : ''}${iso === today ? ' today' : ''}${d.getDay() % 6 === 0 ? ' weekend' : ''}${plates.length ? '' : ' no-items'}">
         <span class="cal-num">${d.getDate()}</span>
         <span class="cal-dayname">${esc(weekday(iso))}</span>
-        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}${noNePlates.has(`${iso}|${p}`) ? ' no-ne' : ''}" title="${noNePlates.has(`${iso}|${p}`) ? 'Realizado — falta a N.E.' : freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : 'Realizado com N.E.'}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}</button>`).join('')}
+        ${out ? '' : plates.map(p => `<button type="button" class="cal-plate${freshPlates.has(`${iso}|${p}`) ? ' fresh' : ''}${noNePlates.has(`${iso}|${p}`) ? ' no-ne' : ''}" title="${noNePlates.has(`${iso}|${p}`) ? 'Realizado — falta a N.E.' : freshPlates.has(`${iso}|${p}`) ? 'Acabado de realizar' : 'Realizado com N.E.'}" onclick="openDetail('${esc(p)}', 'done', '${iso}')">${esc(p)}${obsStar(obsByPlate[`${iso}|${p}`] || [])}</button>`).join('')}
       </div>`);
   }
   const dows = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div class="cal-dow">${d}</div>`).join('');
@@ -753,8 +783,15 @@ function openDetail(plate, kind, day) {
         <dt>Nº da FS</dt><dd>${esc(s.fs || '—')}</dd>
         <dt>Nº da N.E.</dt><dd>${esc(neText(s) || '—')}</dd>
       </dl>
+      ${s.obs ? `<div class="svc-obs"><div class="svc-obs-title">★ Observações do técnico</div><div class="svc-obs-text">${esc(s.obs)}</div></div>` : ''}
     </div>`).join('');
   document.getElementById('detail').classList.add('show');
+  // Lidas: a estrela deixa de piscar
+  if (items.some(s => obsUnread(s))) {
+    markObsRead(items);
+    render();
+    if (document.getElementById('noNe')?.classList.contains('show')) renderNoNe();
+  }
 }
 
 function closeDetail() { document.getElementById('detail').classList.remove('show'); }
@@ -795,7 +832,7 @@ function renderNoNe() {
           const days = daysSince(s.realizado_em);
           return `
           <tr onclick="openDetail('${esc(s.matricula)}', 'done', '${esc(s.realizado_em)}')">
-            <td><span class="plate">${esc(s.matricula)}</span></td>
+            <td><span class="plate">${esc(s.matricula)}</span>${obsStar([s])}</td>
             <td>${fmtDate(s.realizado_em)}</td>
             <td><span class="nn-days${days >= 15 ? ' late' : days >= 7 ? ' warn' : ''}">${days} d</span></td>
             <td class="col-hide">${esc(s.servico || '—')}</td>

@@ -85,6 +85,8 @@ function shapeClientService(row) {
     agendado_para: !done && row.agendado_para ? isoDate(row.agendado_para) : null,
     estado: done ? 'realizado' : row.status,
     estado_label: CLIENT_STATUS[row.status] || row.status,
+    // Observações do técnico no mural: o cliente vê-as (estrela na matrícula)
+    obs: row.obs_tecnico && String(row.obs_tecnico).trim() ? String(row.obs_tecnico).trim() : null,
   };
 }
 
