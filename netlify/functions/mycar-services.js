@@ -79,6 +79,21 @@ async function ensureTable(client) {
        ON CONFLICT (k) DO NOTHING`
     );
   }
+  // Uma vez só: os serviços vindos da agenda guardaram como Eurocode o código
+  // de artigo do PHC das reparações ("R001.VR-315"). Um Eurocode começa por
+  // um algarismo (com o # ou * da origem).
+  await client.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS origem VARCHAR(30)');
+  const ecDone = await client.query(`SELECT 1 FROM mycar_poller_state WHERE k = 'eurocode_artigo_phc_limpo'`);
+  if (!ecDone.rowCount) {
+    await client.query(`
+      UPDATE mycar_services SET eurocode = NULL
+       WHERE origem = 'agenda' AND eurocode IS NOT NULL
+         AND eurocode !~ '^[#*]*[0-9][A-Za-z0-9]{3,29}$'`);
+    await client.query(
+      `INSERT INTO mycar_poller_state (k, v) VALUES ('eurocode_artigo_phc_limpo', NOW()::text)
+       ON CONFLICT (k) DO NOTHING`
+    );
+  }
   await ensureImagesTable(client);
   await ensureNotasTables(client);
   // Serviços Mycar abertos no PHC (sem email) que só existem na agenda

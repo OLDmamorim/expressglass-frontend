@@ -77,7 +77,11 @@ function rowFromCells(cells) {
   const serviceCell = (dateIdx >= 0 ? cells.slice(dateIdx + 1, neIdx).find(isText) : null) ||
     cells.find((c, i) => i > plateIdx && i < neIdx && isText(c) &&
       /repara|para-?brisas|vidro|[oó]culo|lateral|luneta|substitui|calibra|borracha|m[aã]o\s+de\s+obra/i.test(c));
-  const modelCell = dateIdx > plateIdx + 1 ? cells.slice(plateIdx + 1, dateIdx).find(isText) : null;
+  // Sem datas (formato de 07/12/2026: WIP, matrícula, modelo, serviço, valor,
+  // N.E.), o modelo é o primeiro texto a seguir à matrícula que não é o serviço.
+  const modelCell = dateIdx > plateIdx + 1
+    ? cells.slice(plateIdx + 1, dateIdx).find(isText)
+    : (dateIdx < 0 ? cells.slice(plateIdx + 1, neIdx).find(c => isText(c) && c !== serviceCell) : null);
   return {
     wip: wipCell || null,
     matricula: cells[plateIdx].toUpperCase().replace(/\s/g, ''),
@@ -338,6 +342,22 @@ async function applyNotasEncomenda(client, email, { pdfTexts = [], messageId = n
     matched++;
 
     for (const service of targets) {
+      // Serviços criados a partir da agenda (sem email) não têm valor, WIP nem
+      // viatura: a nota de encomenda traz os três. Só se preenche o que falta.
+      await client.query(
+        `UPDATE mycar_services
+            SET valor = COALESCE(valor, $1),
+                notas = CASE WHEN $2::text IS NOT NULL AND COALESCE(notas, '') !~* 'WIP'
+                             THEN CONCAT_WS(E'\\n', NULLIF(TRIM(notas), ''), 'WIP: ' || $2::text)
+                             ELSE notas END,
+                car = CASE WHEN $3::text IS NOT NULL AND (car IS NULL OR TRIM(car) = '' OR car ~* '^sem marca')
+                           THEN $3::text ELSE car END
+          WHERE id = $4
+            AND (($1::numeric IS NOT NULL AND valor IS NULL)
+              OR ($2::text IS NOT NULL AND COALESCE(notas, '') !~* 'WIP')
+              OR ($3::text IS NOT NULL AND (car IS NULL OR TRIM(car) = '' OR car ~* '^sem marca')))`,
+        [targets.length === 1 ? row.valor : null, row.wip || null, row.viatura || null, service.id]
+      );
       if (service.nota_encomenda !== row.ne) {
         await client.query(
           `UPDATE mycar_services

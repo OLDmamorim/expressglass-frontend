@@ -61,10 +61,13 @@ const SERVICE_LABEL_SQL = `CASE a.service::text
 // Só o eurocode: o extra pode ser um JSON com o histórico todo, maior do que
 // a coluna (VARCHAR 100) — e um valor grande demais fazia falhar a importação
 // inteira. Primeiro glass_eurocode, senão o "eurocode" do JSON, senão o texto.
-const EUROCODE_SQL = `LEFT(COALESCE(
+// Só um Eurocode a sério (começa por um algarismo, com o # ou * da origem):
+// numa reparação a agenda traz o código de artigo do PHC ("R001.VR-315").
+const EUROCODE_SQL = `(SELECT CASE WHEN ec.v ~ '^[#*]*[0-9][A-Za-z0-9]{3,29}$' THEN ec.v END
+   FROM (SELECT LEFT(COALESCE(
     NULLIF(TRIM(a.glass_eurocode::text), ''),
     NULLIF(SUBSTRING(a.extra::text FROM '"eurocode"\\s*:\\s*"([^"]*)"'), ''),
-    CASE WHEN a.extra::text !~ '^\\s*\\{' THEN NULLIF(TRIM(a.extra::text), '') END), 100)`;
+    CASE WHEN a.extra::text !~ '^\\s*\\{' THEN NULLIF(TRIM(a.extra::text), '') END), 100) AS v) ec)`;
 let lastAgendaImport = 0;
 async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) {
   // A página do cliente lê de 30 em 30 s: no máximo de 5 em 5 minutos

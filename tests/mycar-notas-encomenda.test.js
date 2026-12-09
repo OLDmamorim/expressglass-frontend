@@ -148,10 +148,12 @@ test('uma matrícula com um só serviço fica com a N.E., e os rejeitados ficam 
 
 // Base de dados a fingir para applyNotasEncomenda.
 function notasClient(servicesByPlate) {
-  const updates = [], documents = [], inserts = [];
+  const updates = [], documents = [], inserts = [], fills = [];
   return {
-    updates, documents, inserts,
+    updates, documents, inserts, fills,
     async query(sql, params) {
+      // Preenche valor/WIP/viatura em falta: [valor, wip, viatura, id]
+      if (/UPDATE mycar_services/.test(sql) && /COALESCE\(valor/.test(sql)) { fills.push(params); return { rowCount: 0 }; }
       if (/INSERT INTO mycar_services/.test(sql)) {
         inserts.push(params);
         return { rows: [{ id: 900 + inserts.length, matricula: params[0], valor: params[3], status: 'realizado', notas: params[10], nota_encomenda: null }] };
@@ -208,6 +210,37 @@ test('a reparação que só chega pela nota (BX-92-CG) passa a serviço realizad
   assert.deepEqual(created.slice(0, 6), ['BX-92-CG', '2026-10-20', 'REPARAÇÃO', 48, 'X1', 'reparacao']);
   assert.match(created[11], /Criado a partir da Nota de Encomenda NE956400/);
   assert.deepEqual(client.documents, [[901, 'NE956400', 'NE956400.pdf']]);
+});
+
+// "Notas de Encomendas" de 07/12/2026: tabela sem datas (WIP, matrícula,
+// modelo, serviço, valor, N.E.), para serviços abertos no PHC sem email.
+const notasSemDatas = `<table>
+  <tr><th>WIP</th><th>MATRÍCULA</th><th>MODELO</th><th>SERVIÇO</th><th>VALOR</th><th>NE</th></tr>
+  <tr><td>17941</td><td>BT-64-VR</td><td>LEON</td><td>REPARAÇÃO</td><td>48,00 €</td><td>NE963564</td></tr>
+  <tr><td>26672</td><td>CH-31-AB</td><td>JAECCO</td><td>REPARAÇÃO</td><td>48,00 €</td><td>NE963564</td></tr>
+</table>`;
+
+test('o assunto "Notas de Encomendas" (plural) também é uma nota', () => {
+  assert.equal(isNotaEncomendaEmail({ subject: 'Notas de Encomendas', from: { value: [{ address: 'gestao.mcc@grupojap.pt' }] } }), true);
+  assert.equal(isNotaEncomendaEmail({ subject: 'FW: Notas de Encomendas', from: { value: [{ address: 'paredes@expressglass.pt' }] }, html: 'De: Gestão MCC <gestao.mcc@grupojap.pt>' }), true);
+});
+
+test('lê a tabela sem datas, com o modelo e o serviço', () => {
+  const rows = parseNotasEncomenda({ html: notasSemDatas });
+  assert.deepEqual(rows, [
+    { wip: '17941', matricula: 'BT-64-VR', viatura: 'LEON', data: null, servico: 'REPARAÇÃO', valor: 48, ne: 'NE963564' },
+    { wip: '26672', matricula: 'CH-31-AB', viatura: 'JAECCO', data: null, servico: 'REPARAÇÃO', valor: 48, ne: 'NE963564' },
+  ]);
+});
+
+test('o serviço criado pela agenda recebe a N.E. e o valor, WIP e viatura que lhe faltavam', async () => {
+  const client = notasClient({
+    BT64VR: [{ id: 4809, matricula: 'BT-64-VR', valor: null, status: 'realizado', notas: null, nota_encomenda: null }]
+  });
+  const result = await applyNotasEncomenda(client, email({ subject: 'Notas de Encomendas', html: notasSemDatas }));
+  assert.equal(result.matched, 2);
+  assert.deepEqual(client.fills[0], [48, '17941', 'LEON', 4809]);
+  assert.deepEqual(client.updates[0], [4809, 'NE963564']);
 });
 
 test('uma matrícula que já tem serviços (mesmo rejeitados) não ganha um duplicado', async () => {

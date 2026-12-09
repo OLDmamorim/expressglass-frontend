@@ -1419,7 +1419,9 @@ function searchNotasEncomenda(imap, days) {
     // o 'NE' apanha mais assuntos, mas só se descarregam os que o
     // isNotaEncomendaEmail confirma pelo cabeçalho.
     // (o Gmail procura palavras inteiras: "NE" não apanha "NES")
-    imap.search([['SINCE', since], ['OR', ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'envio']], ['OR', ['SUBJECT', 'NE'], ['SUBJECT', 'NES']]]], (err, uids) => {
+    // Desde 07/12/2026 também "Notas de Encomendas" (plural): o Gmail não
+    // apanha "encomendas" a procurar "encomenda".
+    imap.search([['SINCE', since], ['OR', ['OR', ['OR', ['SUBJECT', 'encomenda'], ['SUBJECT', 'encomendas']], ['SUBJECT', 'envio']], ['OR', ['SUBJECT', 'NE'], ['SUBJECT', 'NES']]]], (err, uids) => {
       if (err) { reject(err); return; }
       resolve((uids || []).sort((a, b) => b - a));
     });
