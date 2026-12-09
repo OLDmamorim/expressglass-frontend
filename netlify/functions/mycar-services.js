@@ -94,6 +94,27 @@ async function ensureTable(client) {
        ON CONFLICT (k) DO NOTHING`
     );
   }
+  // Uma vez só: a importação do PHC gravava tudo como PB. As FS cuja Ref é um
+  // artigo de reparação ("R001.VR-315") passam a REP na agenda e a
+  // "Reparação" no mural.
+  await client.query('ALTER TABLE mycar_services ADD COLUMN IF NOT EXISTS appt_id INTEGER');
+  const repDone = await client.query(`SELECT 1 FROM mycar_poller_state WHERE k = 'ref_reparacao_corrigida'`);
+  if (!repDone.rowCount) {
+    const repRef = `CONCAT_WS(' ', a.glass_eurocode::text, a.extra::text) ~* '(^|[\\s"])R[0-9]+\\.VR'`;
+    await client.query(`
+      UPDATE mycar_services ms
+         SET descricao = 'Reparação', work_type = 'reparacao'
+        FROM appointments a
+       WHERE ms.origem = 'agenda' AND ms.appt_id = a.id AND ${repRef}
+         AND ms.descricao IS DISTINCT FROM 'Reparação'`);
+    await client.query(`
+      UPDATE appointments a SET service = 'REP'
+       WHERE a.service = 'PB' AND ${repRef}`);
+    await client.query(
+      `INSERT INTO mycar_poller_state (k, v) VALUES ('ref_reparacao_corrigida', NOW()::text)
+       ON CONFLICT (k) DO NOTHING`
+    );
+  }
   await ensureImagesTable(client);
   await ensureNotasTables(client);
   // Serviços Mycar abertos no PHC (sem email) que só existem na agenda

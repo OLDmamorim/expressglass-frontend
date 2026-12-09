@@ -54,10 +54,13 @@ function stamp(now = new Date()) {
 // esse agendamento, a mesma FS, um pedido em aberto da matrícula ou um pedido
 // da matrícula perto dessa data (o do email).
 const MYCAR_CLIENT_SQL = `a.client_name::text ~* 'my\\s*car'`;
-const SERVICE_LABEL_SQL = `CASE a.service::text
+// A importação do PHC dava tudo como PB: a Ref "R001.VR-315" (artigo de
+// reparação) diz que é uma reparação, seja qual for o tipo gravado.
+const REPAIR_REF_SQL = `CONCAT_WS(' ', a.glass_eurocode::text, a.extra::text) ~* '(^|[\\s"])R[0-9]+\\.VR'`;
+const SERVICE_LABEL_SQL = `CASE WHEN ${REPAIR_REF_SQL} THEN 'Reparação' ELSE CASE a.service::text
     WHEN 'PB' THEN 'Para-brisas' WHEN 'LT' THEN 'Vidro lateral' WHEN 'OC' THEN 'Óculo traseiro'
     WHEN 'TETO' THEN 'Teto' WHEN 'REP' THEN 'Reparação' WHEN 'POL' THEN 'Polimento'
-    WHEN 'RV' THEN 'Retrovisor' WHEN 'CAL' THEN 'Calibração' ELSE NULLIF(a.service::text, '') END`;
+    WHEN 'RV' THEN 'Retrovisor' WHEN 'CAL' THEN 'Calibração' ELSE NULLIF(a.service::text, '') END END`;
 // Só o eurocode: o extra pode ser um JSON com o histórico todo, maior do que
 // a coluna (VARCHAR 100) — e um valor grande demais fazia falhar a importação
 // inteira. Primeiro glass_eurocode, senão o "eurocode" do JSON, senão o texto.

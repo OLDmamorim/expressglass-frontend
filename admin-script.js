@@ -1522,7 +1522,8 @@ async function startImport() {
       portal_id: portalInfo.id,
       plate,
       car,
-      service: 'PB',
+      // Ref do PHC "R001.VR-315" = artigo de reparação, não um vidro
+      service: /^R\d+\.VR/i.test(String(ref || '').trim()) ? 'REP' : 'PB',
       notes,
       extra,
       client_name,
@@ -1694,7 +1695,8 @@ async function startSync() {
 
     if (!byPortal[portalInfo.id]) byPortal[portalInfo.id] = [];
     byPortal[portalInfo.id].push({
-      portal_id: portalInfo.id, plate, car, service: 'PB',
+      portal_id: portalInfo.id, plate, car,
+      service: /^R\d+\.VR/i.test(String(ref || '').trim()) ? 'REP' : 'PB', // R001.VR-315 = reparação
       notes, extra, client_name, phone, status: 'NE', createdAt,
       date: scheduleDate || null, period: schedulePeriod || null,
       confirmed: false,  // sempre pré-agendamento ao importar do Excel

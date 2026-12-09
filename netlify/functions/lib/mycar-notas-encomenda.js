@@ -351,12 +351,18 @@ async function applyNotasEncomenda(client, email, { pdfTexts = [], messageId = n
                              THEN CONCAT_WS(E'\\n', NULLIF(TRIM(notas), ''), 'WIP: ' || $2::text)
                              ELSE notas END,
                 car = CASE WHEN $3::text IS NOT NULL AND (car IS NULL OR TRIM(car) = '' OR car ~* '^sem marca')
-                           THEN $3::text ELSE car END
+                           THEN $3::text ELSE car END,
+                -- A agenda (importação do PHC) dava tudo como para-brisas:
+                -- se a MyCar diz que foi uma reparação, é uma reparação.
+                descricao = CASE WHEN $5::boolean AND origem = 'agenda' THEN 'Reparação' ELSE descricao END,
+                work_type = CASE WHEN $5::boolean AND origem = 'agenda' THEN 'reparacao' ELSE work_type END
           WHERE id = $4
             AND (($1::numeric IS NOT NULL AND valor IS NULL)
               OR ($2::text IS NOT NULL AND COALESCE(notas, '') !~* 'WIP')
-              OR ($3::text IS NOT NULL AND (car IS NULL OR TRIM(car) = '' OR car ~* '^sem marca')))`,
-        [targets.length === 1 ? row.valor : null, row.wip || null, row.viatura || null, service.id]
+              OR ($3::text IS NOT NULL AND (car IS NULL OR TRIM(car) = '' OR car ~* '^sem marca'))
+              OR ($5::boolean AND origem = 'agenda' AND descricao IS DISTINCT FROM 'Reparação'))`,
+        [targets.length === 1 ? row.valor : null, row.wip || null, row.viatura || null, service.id,
+         /repara/i.test(row.servico || '')]
       );
       if (service.nota_encomenda !== row.ne) {
         await client.query(

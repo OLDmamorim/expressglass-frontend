@@ -239,7 +239,8 @@ test('o serviço criado pela agenda recebe a N.E. e o valor, WIP e viatura que l
   });
   const result = await applyNotasEncomenda(client, email({ subject: 'Notas de Encomendas', html: notasSemDatas }));
   assert.equal(result.matched, 2);
-  assert.deepEqual(client.fills[0], [48, '17941', 'LEON', 4809]);
+  // [valor, WIP, viatura, id, é reparação]
+  assert.deepEqual(client.fills[0], [48, '17941', 'LEON', 4809, true]);
   assert.deepEqual(client.updates[0], [4809, 'NE963564']);
 });
 
