@@ -166,6 +166,22 @@ function kpi(label, value, color) {
   </td>`;
 }
 
+// Números de um portal na semana (para o resumo e o cabeçalho de cada secção)
+function portalNumbers(data) {
+  const agendados = int(data.totals.agendados);
+  const realizados = int(data.totals.realizados);
+  const workDays = data.byDay.map((d) => d.date).filter((d) => d >= LUNCH_START);
+  return {
+    agendados,
+    realizados,
+    naoRealizados: int(data.totals.nao_realizados),
+    km: Math.round(Number(data.totals.km) || 0),
+    taxa: agendados ? Math.round((realizados / agendados) * 100) : 0,
+    almocos: data.lunches.length,
+    diasAlmoco: workDays.length,
+  };
+}
+
 // Constrói { subject, html, text } a partir dos dados de loadWeeklyData.
 function buildWeeklyReportEmail(data) {
   const { portal, range, totals, byDay, checkins, byLocality, byMotivo, lunches } = data;
@@ -226,14 +242,7 @@ function buildWeeklyReportEmail(data) {
   const period = `${dm(range.from)} a ${dm(range.to)}`;
   const subject = `${title} (${period})`;
 
-  const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">
-<div style="max-width:720px;margin:0 auto;padding:20px;">
-  <div style="background:#0b2d64;color:#fff;border-radius:12px 12px 0 0;padding:18px 22px;">
-    <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.75;">ExpressGlass — EG Agenda</div>
-    <div style="font-size:20px;font-weight:800;margin-top:4px;">${esc(title)}</div>
-    <div style="font-size:13px;opacity:.85;margin-top:2px;">Semana de ${esc(period)}</div>
-  </div>
-  <div style="background:#fff;border-radius:0 0 12px 12px;padding:20px 22px;">
+  const body = `
     <h2 style="font-size:15px;color:#0b2d64;margin:0 0 10px;">Atividade da semana</h2>
     <table cellspacing="6" cellpadding="0" style="width:100%;margin:0 0 14px;"><tr>
       ${kpi('Agendados', agendados, '#0b2d64')}
@@ -255,7 +264,17 @@ function buildWeeklyReportEmail(data) {
     <h2 style="font-size:15px;color:#0b2d64;margin:22px 0 4px;">Almoços</h2>
     <p style="margin:0 0 4px;font-size:13px;color:#475569;">${lunches.length} confirmado(s)${workDays.length ? ` em ${workDays.length} dia(s) com serviços` : ''}.${lunchesMissing.length ? ` Sem confirmação: ${esc(lunchesMissing.map((d) => `${weekday(d)} ${dm(d)}`).join(', '))}.` : ''}${lunchChecks.length ? ` Local bate com a rota em ${lunchMatches} de ${lunchChecks.length}.` : ''}</p>
     ${table(['Dia', 'Sugerido', 'Confirmado', 'Diferença', 'Antes', 'Almoço', 'Depois', 'Por'], lunchRows, 'Nenhum almoço confirmado nesta semana.')}
-    ${lunchRows.length ? '<p style="margin:-10px 0 14px;font-size:11px;color:#64748b;">Antes / Depois: localidade do serviço antes e do serviço a seguir ao almoço. ✓ o local do almoço é uma delas; ⚠️ não é nenhuma.</p>' : ''}
+    ${lunchRows.length ? '<p style="margin:-10px 0 14px;font-size:11px;color:#64748b;">Antes / Depois: localidade do serviço antes e do serviço a seguir ao almoço. ✓ o local do almoço é uma delas; ⚠️ não é nenhuma.</p>' : ''}`;
+
+  const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">
+<div style="max-width:720px;margin:0 auto;padding:20px;">
+  <div style="background:#0b2d64;color:#fff;border-radius:12px 12px 0 0;padding:18px 22px;">
+    <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.75;">ExpressGlass — EG Agenda</div>
+    <div style="font-size:20px;font-weight:800;margin-top:4px;">${esc(title)}</div>
+    <div style="font-size:13px;opacity:.85;margin-top:2px;">Semana de ${esc(period)}</div>
+  </div>
+  <div style="background:#fff;border-radius:0 0 12px 12px;padding:20px 22px;">
+    ${body}
 
     <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;">Email automático da EG Agenda. Para mudar quem recebe, editar o portal no painel de administração.</p>
   </div>
@@ -272,7 +291,127 @@ function buildWeeklyReportEmail(data) {
       : ['- nenhum confirmado']),
   ].join('\n');
 
+  return { subject, html, text, body };
+}
+
+// Um email com todas as equipas SM de um gestor: primeiro o resumo lado a
+// lado, depois o detalhe de cada equipa (o mesmo do relatório por portal).
+function buildCombinedReportEmail(datas, range) {
+  const list = datas.slice().sort((a, b) => String(a.portal.name).localeCompare(String(b.portal.name), 'pt'));
+  if (list.length === 1) return buildWeeklyReportEmail(list[0]);
+  const period = `${dm(range.from)} a ${dm(range.to)}`;
+  const title = `Relatório semanal — Equipas SM`;
+  const subject = `${title} (${period})`;
+
+  const nums = list.map((d) => ({ d, n: portalNumbers(d) }));
+  const sum = (k) => nums.reduce((s, x) => s + x.n[k], 0);
+  const tot = { agendados: sum('agendados'), realizados: sum('realizados'), naoRealizados: sum('naoRealizados'), km: sum('km'), almocos: sum('almocos'), diasAlmoco: sum('diasAlmoco') };
+  const taxa = (n) => `${n.agendados ? Math.round((n.realizados / n.agendados) * 100) : 0}%`;
+  const almoco = (n) => (n.diasAlmoco ? `${n.almocos} de ${n.diasAlmoco}` : `${n.almocos}`);
+
+  const resumo = table(
+    ['Equipa', 'Agend.', 'Realiz.', 'Não real.', 'Taxa', 'Km', 'Almoços'],
+    [
+      ...nums.map(({ d, n }) => [
+        `<a href="#p${esc(d.portal.id)}" style="color:#0b2d64;font-weight:700;text-decoration:none;">${esc(d.portal.name)}</a>`,
+        esc(n.agendados), esc(n.realizados), esc(n.naoRealizados), esc(taxa(n)), esc(n.km), esc(almoco(n)),
+      ]),
+      [`<strong>Total</strong>`, `<strong>${esc(tot.agendados)}</strong>`, `<strong>${esc(tot.realizados)}</strong>`,
+        `<strong>${esc(tot.naoRealizados)}</strong>`, `<strong>${esc(taxa(tot))}</strong>`, `<strong>${esc(tot.km)}</strong>`,
+        `<strong>${esc(almoco(tot))}</strong>`],
+    ],
+    'Sem equipas.'
+  );
+
+  const sections = list.map((d) => `
+    <div id="p${esc(d.portal.id)}" style="margin-top:26px;padding-top:16px;border-top:3px solid #0b2d64;">
+      <div style="font-size:18px;font-weight:800;color:#0b2d64;margin:0 0 10px;">${esc(d.portal.name)}</div>
+      ${buildWeeklyReportEmail(d).body}
+    </div>`).join('');
+
+  const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">
+<div style="max-width:720px;margin:0 auto;padding:20px;">
+  <div style="background:#0b2d64;color:#fff;border-radius:12px 12px 0 0;padding:18px 22px;">
+    <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;opacity:.75;">ExpressGlass — EG Agenda</div>
+    <div style="font-size:20px;font-weight:800;margin-top:4px;">${esc(title)}</div>
+    <div style="font-size:13px;opacity:.85;margin-top:2px;">Semana de ${esc(period)} · ${list.length} equipas</div>
+  </div>
+  <div style="background:#fff;border-radius:0 0 12px 12px;padding:20px 22px;">
+    <h2 style="font-size:15px;color:#0b2d64;margin:0 0 4px;">Resumo das equipas</h2>
+    ${resumo}
+    ${sections}
+    <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;">Email automático da EG Agenda. Para mudar quem recebe, editar o portal no painel de administração.</p>
+  </div>
+</div></body></html>`;
+
+  const text = [
+    subject,
+    '',
+    ...nums.map(({ d, n }) => `${d.portal.name}: agendados ${n.agendados} · realizados ${n.realizados} · não realizados ${n.naoRealizados} · taxa ${taxa(n)} · km ${n.km} · almoços ${almoco(n)}`),
+    '',
+    `Total: agendados ${tot.agendados} · realizados ${tot.realizados} · taxa ${taxa(tot)} · km ${tot.km}`,
+  ].join('\n');
+
   return { subject, html, text };
+}
+
+// Envio automático: só portais SM, um email por responsável com todas as
+// suas equipas. Não reenvia a quem já recebeu uma equipa nesta semana.
+async function sendWeeklyReportsByRecipient(pool, { from, to: dateTo, deps = {} }) {
+  await pool.query(LOG_SQL);
+  const { rows: portals } = await pool.query(`
+    SELECT id, name, report_emails FROM portals
+     WHERE COALESCE(portal_type, 'sm') = 'sm'
+       AND report_emails IS NOT NULL AND cardinality(report_emails) > 0
+     ORDER BY name`);
+
+  const byRecipient = new Map();
+  for (const p of portals) {
+    for (const raw of p.report_emails || []) {
+      const email = String(raw || '').trim().toLowerCase();
+      if (!email) continue;
+      if (!byRecipient.has(email)) byRecipient.set(email, []);
+      byRecipient.get(email).push(p.id);
+    }
+  }
+
+  const dataCache = new Map();
+  const dataOf = async (id) => {
+    if (!dataCache.has(id)) dataCache.set(id, await loadWeeklyData(pool, id, from, dateTo));
+    return dataCache.get(id);
+  };
+
+  const summary = [];
+  for (const [email, ids] of byRecipient) {
+    try {
+      const { rows: done } = await pool.query(
+        `SELECT DISTINCT portal_id FROM weekly_report_log
+          WHERE week_start = $1 AND sent AND NOT manual AND portal_id = ANY($2)
+            AND $3 = ANY(SELECT LOWER(r) FROM unnest(recipients) r)`,
+        [from, ids, email]
+      );
+      const sentIds = new Set(done.map((r) => r.portal_id));
+      const pending = ids.filter((id) => !sentIds.has(id));
+      if (!pending.length) { summary.push(`${email}: já enviado`); continue; }
+
+      const datas = (await Promise.all(pending.map(dataOf))).filter(Boolean);
+      if (!datas.length) continue;
+      const message = buildCombinedReportEmail(datas, { from, to: dateTo });
+      const result = await sendTransactionalEmail({ to: [email], subject: message.subject, html: message.html, text: message.text }, deps);
+      for (const d of datas) {
+        await pool.query(
+          `INSERT INTO weekly_report_log (portal_id, week_start, recipients, sent, error, manual)
+           VALUES ($1, $2, $3, $4, $5, false)`,
+          [d.portal.id, from, [email], !!result.sent, result.sent ? null : (result.error || 'falhou')]
+        );
+      }
+      summary.push(`${email}: ${result.sent ? `enviado (${datas.length} equipa${datas.length === 1 ? '' : 's'})` : `falhou (${result.error})`}`);
+    } catch (error) {
+      console.error(`[weekly-report] ${email}`, error);
+      summary.push(`${email}: erro`);
+    }
+  }
+  return summary;
 }
 
 // Envia o relatório de um portal. `to` substitui os destinatários do portal
@@ -307,6 +446,9 @@ async function alreadySent(pool, portalId, from) {
 module.exports = {
   loadWeeklyData,
   buildWeeklyReportEmail,
+  buildCombinedReportEmail,
+  sendWeeklyReportsByRecipient,
+  portalNumbers,
   sendWeeklyReport,
   alreadySent,
   lunchDelayMinutes,

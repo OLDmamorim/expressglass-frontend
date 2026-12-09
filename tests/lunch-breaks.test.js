@@ -144,3 +144,64 @@ test('depois de 30/11, os dias com serviços sem almoço contam como não confir
   assert.match(email.html, /Sem confirmação: Terça 01\/12\./);
   assert.match(email.html, /\+3h24/);
 });
+
+// ── Relatório semanal: só SM, um email por responsável ─────────────────────
+const { buildCombinedReportEmail, sendWeeklyReportsByRecipient } = require('../netlify/lib/weekly-report');
+
+function semana(name, id, agendados, realizados) {
+  return {
+    portal: { id, name },
+    range: { from: '2026-12-05', to: '2026-12-11' },
+    totals: { agendados: String(agendados), realizados: String(realizados), nao_realizados: '0', km: '100' },
+    byDay: [], checkins: [], byLocality: [], byMotivo: [], lunches: [],
+  };
+}
+
+test('o email de um gestor junta as equipas SM, com o resumo e o total', () => {
+  const email = buildCombinedReportEmail(
+    [semana('SM Braga', 1, 10, 8), semana('SM Barcelos', 2, 10, 6)],
+    { from: '2026-12-05', to: '2026-12-11' }
+  );
+  assert.equal(email.subject, 'Relatório semanal — Equipas SM (05/12 a 11/12)');
+  assert.match(email.html, /Resumo das equipas/);
+  // Por ordem alfabética, e o total: 14 de 20 = 70%
+  assert.ok(email.html.indexOf('SM Barcelos') < email.html.indexOf('SM Braga'));
+  assert.match(email.html, /<strong>70%<\/strong>/);
+  assert.match(email.text, /SM Braga: agendados 10 · realizados 8/);
+  // Uma só equipa: fica o relatório normal dessa equipa
+  assert.equal(buildCombinedReportEmail([semana('SM Braga', 1, 10, 8)], { from: '2026-12-05', to: '2026-12-11' }).subject,
+    'Relatório semanal — SM Braga (05/12 a 11/12)');
+});
+
+test('o envio semanal agrupa as equipas SM por responsável e não repete', async () => {
+  const portais = [
+    { id: 1, name: 'SM Braga', portal_type: 'sm', report_emails: ['gestor@eg.pt', 'braga@eg.pt'] },
+    { id: 2, name: 'SM Barcelos', portal_type: 'sm', report_emails: ['Gestor@eg.pt'] },
+  ];
+  const log = [];
+  const pool = {
+    async query(sql, params = []) {
+      if (/FROM portals\s+WHERE COALESCE\(portal_type, 'sm'\) = 'sm'/.test(sql)) return { rows: portais };
+      if (/FROM portals WHERE id = \$1/.test(sql)) return { rows: portais.filter((p) => p.id === params[0]) };
+      if (/SELECT DISTINCT portal_id FROM weekly_report_log/.test(sql)) {
+        return { rows: log.filter((l) => l.week === params[0] && params[1].includes(l.portal) && l.to === params[2]).map((l) => ({ portal_id: l.portal })) };
+      }
+      if (/INSERT INTO weekly_report_log/.test(sql)) { log.push({ portal: params[0], week: params[1], to: params[2][0] }); return { rows: [] }; }
+      return { rows: [] };
+    },
+  };
+  const enviados = [];
+  const deps = {
+    env: { RESEND_API_KEY: 'teste' },
+    fetchImpl: async (_url, opts) => { enviados.push(JSON.parse(opts.body)); return { ok: true, status: 200, text: async () => '{"id":"x"}' }; },
+  };
+  const resumo = await sendWeeklyReportsByRecipient(pool, { from: '2026-12-05', to: '2026-12-11', deps });
+  assert.equal(enviados.length, 2);
+  const gestor = enviados.find((e) => e.to[0] === 'gestor@eg.pt');
+  assert.equal(gestor.subject, 'Relatório semanal — Equipas SM (05/12 a 11/12)');
+  assert.equal(enviados.find((e) => e.to[0] === 'braga@eg.pt').subject, 'Relatório semanal — SM Braga (05/12 a 11/12)');
+  assert.match(resumo.join(' | '), /gestor@eg\.pt: enviado \(2 equipas\)/);
+  // Segunda execução na mesma semana: ninguém recebe outra vez
+  await sendWeeklyReportsByRecipient(pool, { from: '2026-12-05', to: '2026-12-11', deps });
+  assert.equal(enviados.length, 2);
+});
