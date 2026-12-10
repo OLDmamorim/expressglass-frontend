@@ -7,7 +7,9 @@
 // serviço apagado ou mudado de dia na agenda não voltar a aparecer.
 
 const HORIZON_DAYS = 84; // 12 semanas
-const FREQUENCIES = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
+const FREQUENCIES = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal', bimensal: 'Bimensal', trimestral: 'Trimestral' };
+// Periodicidades contadas em meses (sempre na mesma semana do mês)
+const MONTH_STEP = { mensal: 1, bimensal: 2, trimestral: 3 };
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const PERIODS = ['Manhã', 'Tarde'];
 const SERVICE_CHECK_SQL = `CHECK (service IS NULL OR service IN ('PB', 'LT', 'OC', 'TETO', 'REP', 'POL', 'RV', 'OUT', 'CAL', 'RECL', 'VIST'))`;
@@ -97,12 +99,14 @@ function nthWeekdayOfMonth(year, month0, weekday, n) {
 
 // Datas da vistoria entre from e to (inclusive). A primeira é o primeiro dia
 // certo a partir da data de início; quinzenal conta de 2 em 2 semanas a partir
-// dela; mensal repete a mesma ordem no mês (ex.: 2.ª terça-feira).
+// dela; mensal, bimensal (2 em 2 meses) e trimestral repetem a mesma ordem
+// no mês (ex.: 2.ª terça-feira).
 function occurrences(insp, from, to) {
   const weekday = Number(insp.weekday);
   const first = firstOnWeekday(dateStr(insp.start_date), weekday);
   const out = [];
-  if (insp.frequency === 'mensal') {
+  if (MONTH_STEP[insp.frequency]) {
+    const stepMonths = MONTH_STEP[insp.frequency];
     const n = ordinalInMonth(first);
     let y = toDate(first).getUTCFullYear();
     let m = toDate(first).getUTCMonth();
@@ -110,8 +114,8 @@ function occurrences(insp, from, to) {
       const d = nthWeekdayOfMonth(y, m, weekday, n);
       if (d > to) break;
       if (d >= first && d >= from) out.push(d);
-      m += 1;
-      if (m > 11) { m = 0; y += 1; }
+      m += stepMonths;
+      while (m > 11) { m -= 12; y += 1; }
     }
     return out;
   }

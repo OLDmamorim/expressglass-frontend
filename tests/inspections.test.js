@@ -84,3 +84,12 @@ test('aceita as datas como vêm da base de dados (Date) e corta textos compridos
   assert.equal(f.car, 'Vistoria');
   assert.equal(f.client_name, 'My Work Construção e');
 });
+
+test('bimensal e trimestral: a mesma semana do mês, de 2 em 2 e de 3 em 3 meses', () => {
+  // 14/12/2026 é a 2.ª segunda-feira de dezembro
+  const bi = occurrences({ frequency: 'bimensal', weekday: 1, start_date: '2026-12-10' }, '2026-12-01', '2027-08-31');
+  assert.deepEqual(bi, ['2026-12-14', '2027-02-08', '2027-04-12', '2027-06-14', '2027-08-09']);
+  const tri = occurrences({ frequency: 'trimestral', weekday: 1, start_date: '2026-12-10' }, '2026-12-01', '2027-12-31');
+  assert.deepEqual(tri, ['2026-12-14', '2027-03-08', '2027-06-14', '2027-09-13', '2027-12-13']);
+  assert.equal(parseInspectionInput({ company: 'X', frequency: 'trimestral', weekday: 1, start_date: '2026-12-10' }).value.frequency, 'trimestral');
+});

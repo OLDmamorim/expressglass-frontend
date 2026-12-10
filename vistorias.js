@@ -9,7 +9,7 @@
   'use strict';
 
   const API = '/.netlify/functions/inspections';
-  const FREQ = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
+  const FREQ = { semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal', bimensal: 'Bimensal (de 2 em 2 meses)', trimestral: 'Trimestral (de 3 em 3 meses)' };
   const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const PORTAL_KEY = 'eg_vistorias_portal';
 
@@ -402,7 +402,7 @@
       const hint = document.getElementById('vtInicioHint');
       const freq = document.getElementById('vtFreq').value;
       hint.textContent = `Serviço de 3 horas · ${FREQ[freq].toLowerCase()} à ${DIAS[document.getElementById('vtDia').value].toLowerCase()}`
-        + (freq === 'mensal' ? ' (a mesma semana do mês da primeira)' : '');
+        + (['mensal', 'bimensal', 'trimestral'].includes(freq) ? ' (a mesma semana do mês da primeira)' : '');
     };
     ['vtFreq', 'vtDia'].forEach((id) => document.getElementById(id).addEventListener('change', atualizarHint));
     atualizarHint();
