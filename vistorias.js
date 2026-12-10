@@ -37,6 +37,13 @@
     const [, m, d] = String(iso).slice(0, 10).split('-');
     return `${d}/${m}`;
   }
+  // Duração configurada no painel (Configurações → Vistoria); 3 horas por omissão
+  function duracaoVistoria() {
+    const min = (typeof SERVICE_TIMES !== 'undefined' && SERVICE_TIMES.VIST_L) || 180; // eslint-disable-line no-undef
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
+  }
   function diaDaSemana(iso) {
     return DIAS[new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).getUTCDay()];
   }
@@ -401,7 +408,7 @@
     const atualizarHint = () => {
       const hint = document.getElementById('vtInicioHint');
       const freq = document.getElementById('vtFreq').value;
-      hint.textContent = `Serviço de 3 horas · ${FREQ[freq].toLowerCase()} à ${DIAS[document.getElementById('vtDia').value].toLowerCase()}`
+      hint.textContent = `Serviço de ${duracaoVistoria()} · ${FREQ[freq].toLowerCase()} à ${DIAS[document.getElementById('vtDia').value].toLowerCase()}`
         + (['mensal', 'bimensal', 'trimestral'].includes(freq) ? ' (a mesma semana do mês da primeira)' : '');
     };
     ['vtFreq', 'vtDia'].forEach((id) => document.getElementById(id).addEventListener('change', atualizarHint));

@@ -2271,6 +2271,8 @@ async function loadSettings() {
       document.getElementById('timeCALIB_EXTRA_L').value = s.serviceTimes?.CALIB_EXTRA_L ?? 30;
       document.getElementById('timeCALIB_EXTRA_P').value = s.serviceTimes?.CALIB_EXTRA_P ?? 45;
       document.getElementById('timeCALIB_EXTRA_A').value = s.serviceTimes?.CALIB_EXTRA_A ?? 45;
+      // Vistoria (um só tempo, seja qual for o veículo)
+      document.getElementById('timeVIST').value = s.serviceTimes?.VIST_L ?? 180;
       // Rota
       document.getElementById('avgSpeed').value = s.avgSpeedKmh ?? 50;
       document.getElementById('fuelConsumption').value = s.fuelPer100km ?? 7.5;
@@ -2308,7 +2310,10 @@ async function saveSettings() {
       RV_A: parseInt(document.getElementById('timeRV_A').value) || 60,
       CALIB_EXTRA_L: parseInt(document.getElementById('timeCALIB_EXTRA_L').value) || 30,
       CALIB_EXTRA_P: parseInt(document.getElementById('timeCALIB_EXTRA_P').value) || 45,
-      CALIB_EXTRA_A: parseInt(document.getElementById('timeCALIB_EXTRA_A').value) || 45
+      CALIB_EXTRA_A: parseInt(document.getElementById('timeCALIB_EXTRA_A').value) || 45,
+      VIST_L: parseInt(document.getElementById('timeVIST').value) || 180,
+      VIST_P: parseInt(document.getElementById('timeVIST').value) || 180,
+      VIST_A: parseInt(document.getElementById('timeVIST').value) || 180
     },
     avgSpeedKmh: parseFloat(document.getElementById('avgSpeed').value) || 50,
     fuelPer100km: parseFloat(document.getElementById('fuelConsumption').value) || 7.5,
