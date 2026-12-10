@@ -2618,6 +2618,11 @@ async function persistExecuted(id, executed) {
     openNotDoneModal(id);
     return;
   }
+  // Vistoria: antes de dar como realizada, pede o nº de reparações feitas
+  if (codigoServico(cur?.service) === 'VIST' && window.vistorias?.askRepairs) {
+    const ok = await window.vistorias.askRepairs(cur);
+    if (!ok) return;
+  }
   // Campanha interativa: mostrar popup com Sim/Não antes de gravar
   if (window._showInteractiveCampaign) {
     window._showInteractiveCampaign(

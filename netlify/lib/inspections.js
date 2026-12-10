@@ -35,6 +35,8 @@ const SCHEMA_SQL = `
   );
   CREATE INDEX IF NOT EXISTS inspections_portal_idx ON inspections (portal_id) WHERE active;
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_id INTEGER;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_repairs INTEGER;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_report TEXT;
   CREATE INDEX IF NOT EXISTS appointments_inspection_idx ON appointments (inspection_id) WHERE inspection_id IS NOT NULL;
 `;
 

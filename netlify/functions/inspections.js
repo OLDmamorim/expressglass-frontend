@@ -62,10 +62,29 @@ const LIST_SQL = `
          (SELECT MIN(a.date)::text FROM appointments a
            WHERE a.inspection_id = i.id AND a.date >= $2 AND a.executed IS NOT TRUE) AS next_date,
          (SELECT MAX(a.date)::text FROM appointments a
-           WHERE a.inspection_id = i.id AND a.executed IS TRUE) AS last_done
+           WHERE a.inspection_id = i.id AND a.executed IS TRUE) AS last_done,
+         (SELECT COUNT(*)::int FROM appointments a
+           WHERE a.inspection_id = i.id AND a.executed IS TRUE) AS done_count,
+         (SELECT COALESCE(SUM(a.inspection_repairs), 0)::int FROM appointments a
+           WHERE a.inspection_id = i.id AND a.executed IS TRUE) AS repairs_total
     FROM inspections i
    WHERE i.portal_id = $1 AND i.active
    ORDER BY i.company`;
+
+// Histórico: vistorias realizadas e não realizadas do SM num período (as
+// criadas pelo menu e as marcadas à mão como serviço VIST)
+const HISTORY_SQL = `
+  SELECT a.id, a.date::text AS date, a.period, a.inspection_id,
+         COALESCE(i.company, a.client_name, a.car) AS company,
+         a.executed, a.not_done_reason, a.inspection_repairs AS repairs, a.inspection_report AS report,
+         (i.id IS NOT NULL AND NOT i.active) AS ended
+    FROM appointments a
+    LEFT JOIN inspections i ON i.id = a.inspection_id
+   WHERE a.portal_id = $1
+     AND (a.inspection_id IS NOT NULL OR a.service = 'VIST')
+     AND a.date BETWEEN $2 AND $3
+     AND (a.executed IS TRUE OR (a.executed IS FALSE AND a.not_done_reason IS NOT NULL))
+   ORDER BY a.date DESC, company`;
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers, body: '' };
@@ -82,6 +101,33 @@ exports.handler = async (event) => {
 
   try {
     await ensureInspectionsSchema(pool);
+
+    // Realizado numa vistoria: nº de reparações feitas (e observações)
+    if (event.httpMethod === 'POST' && body.action === 'visit') {
+      const apptId = parseInt(body.appointment_id, 10);
+      const repairs = parseInt(body.repairs, 10);
+      if (!apptId) return reply(400, { success: false, error: 'Indique o serviço' });
+      if (!(repairs >= 0 && repairs <= 9999)) return reply(400, { success: false, error: 'Indique o número de reparações (0 ou mais)' });
+      const { rows: appt } = await pool.query('SELECT id, portal_id FROM appointments WHERE id = $1', [apptId]);
+      if (!appt[0]) return reply(404, { success: false, error: 'Serviço não encontrado' });
+      const access = resolvePortalAccess(user, appt[0].portal_id, { write: true });
+      if (access.error) return reply(access.status, { success: false, error: access.error });
+      const report = String(body.report || '').trim().slice(0, 2000) || null;
+      await pool.query(
+        'UPDATE appointments SET inspection_repairs = $1, inspection_report = $2, updated_at = NOW() WHERE id = $3',
+        [repairs, report, apptId]
+      );
+      return reply(200, { success: true, repairs, report });
+    }
+
+    if (event.httpMethod === 'GET' && params.history) {
+      const access = resolvePortalAccess(user, params.portal_id);
+      if (access.error) return reply(access.status, { success: false, error: access.error });
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(params.from || '') ? params.from : '2000-01-01';
+      const to = /^\d{4}-\d{2}-\d{2}$/.test(params.to || '') ? params.to : today;
+      const { rows } = await pool.query(HISTORY_SQL, [access.portalId, from, to]);
+      return reply(200, { success: true, data: rows, from, to });
+    }
 
     if (event.httpMethod === 'GET') {
       const access = resolvePortalAccess(user, params.portal_id);

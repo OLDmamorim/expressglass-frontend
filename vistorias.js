@@ -96,12 +96,26 @@
       .vt-form input,.vt-form select,.vt-form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;font-family:inherit;}
       .vt-form .vt-hint{font-size:11px;color:#64748b;margin-top:3px;}
       .vt-form .vt-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;}
+      .vt-tabs{display:flex;gap:4px;border-bottom:2px solid #e3e8ef;margin-bottom:12px;}
+      .vt-tab{background:none;border:none;padding:8px 14px;font-weight:700;font-size:13px;color:#64748b;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;font-family:inherit;}
+      .vt-tab.on{color:#0b2d64;border-bottom-color:#0d9488;}
+      .vt-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
+      .vt-kpi{background:#f8fafc;border-radius:8px;padding:10px;text-align:center;}
+      .vt-kpi-v{font-size:22px;font-weight:800;}
+      .vt-kpi-l{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}
+      .vt-h4{margin:14px 0 6px;font-size:13px;color:#334155;}
+      .vt-table{width:100%;border-collapse:collapse;font-size:13px;}
+      .vt-table th{text-align:left;padding:6px 8px;border-bottom:2px solid #e2e8f0;font-size:12px;color:#475569;}
+      .vt-table td{padding:6px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top;}
+      @media (max-width:520px){.vt-kpis{grid-template-columns:repeat(2,1fr);}}
       .pac-container{z-index:10050 !important;}
     `;
     document.head.appendChild(st);
   }
 
   // ── Lista ───────────────────────────────────────────────────────────────
+  let aba = 'lista';
+
   function open() {
     const ps = portais();
     if (!ps.length) { toast('As vistorias são só para equipas SM', 'error'); return; }
@@ -110,6 +124,7 @@
     const guardado = sessionStorage.getItem(PORTAL_KEY);
     const atual = window.activePortalId;
     portalAtual = (ps.find((p) => String(p.id) === String(atual)) || ps.find((p) => String(p.id) === guardado) || ps[0]).id;
+    aba = 'lista';
 
     const ov = document.createElement('div');
     ov.className = 'vt-overlay';
@@ -123,16 +138,30 @@
             <span style="flex:1"></span>
             <button class="vt-btn primary" id="vtNova">+ Nova vistoria</button>
           </div>
+          <div class="vt-tabs" role="tablist">
+            <button class="vt-tab on" data-aba="lista" role="tab">Vistorias</button>
+            <button class="vt-tab" data-aba="historico" role="tab">Histórico</button>
+          </div>
           <div id="vtLista"><div class="vt-vazio">A carregar…</div></div>
         </div>
       </div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.vt-close').onclick = () => ov.remove();
-    ov.querySelector('#vtNova').onclick = () => abrirForm(null);
+    ov.querySelector('#vtNova').onclick = () => { mudarAba('lista', false); abrirForm(null); };
+    ov.querySelectorAll('.vt-tab').forEach((t) => { t.onclick = () => mudarAba(t.dataset.aba, true); });
     const sel = ov.querySelector('#vtPortal');
-    if (sel) sel.onchange = () => { portalAtual = sel.value; sessionStorage.setItem(PORTAL_KEY, sel.value); carregar(); };
+    if (sel) sel.onchange = () => { portalAtual = sel.value; sessionStorage.setItem(PORTAL_KEY, sel.value); mudarAba(aba, true); };
     carregar();
+  }
+
+  function mudarAba(nova, recarregar) {
+    aba = nova;
+    document.querySelectorAll('#vistoriasModal .vt-tab').forEach((t) => t.classList.toggle('on', t.dataset.aba === nova));
+    document.getElementById('vtNova')?.removeAttribute('disabled');
+    if (!recarregar) return;
+    if (nova === 'historico') carregarHistorico();
+    else carregar();
   }
 
   async function carregar() {
@@ -141,7 +170,7 @@
     const pedido = portalAtual;
     try {
       const r = await api('GET', `?portal_id=${encodeURIComponent(pedido)}`);
-      if (pedido !== portalAtual) return;
+      if (pedido !== portalAtual || aba !== 'lista') return;
       lista = r.data || [];
       desenhar();
     } catch (e) {
@@ -162,7 +191,7 @@
         <div class="vt-linha"><span class="vt-chip">${esc(FREQ[v.frequency] || v.frequency)}</span>${esc(DIAS[v.weekday] || '')} · ${esc(v.period)}${v.next_date ? ` · próxima <strong>${esc(diaDaSemana(v.next_date))} ${esc(dm(v.next_date))}</strong>` : ''}</div>
         ${v.address ? `<div class="vt-linha">📍 ${esc(v.address)}</div>` : ''}
         ${v.contact_name || v.contact_phone ? `<div class="vt-linha">👤 ${esc([v.contact_name, v.contact_phone].filter(Boolean).join(' · '))}</div>` : ''}
-        ${v.last_done ? `<div class="vt-linha">✅ Última feita: ${esc(dm(v.last_done))}</div>` : ''}
+        ${v.done_count ? `<div class="vt-linha">✅ ${esc(v.done_count)} feita(s) · <strong>${esc(v.repairs_total)}</strong> reparação(ões)${v.last_done ? ` · última a ${esc(dm(v.last_done))}` : ''}</div>` : ''}
         <div class="vt-acoes">
           <button class="vt-btn ghost" data-edit="${esc(v.id)}">Editar</button>
           <button class="vt-btn danger" data-del="${esc(v.id)}">Terminar</button>
@@ -170,6 +199,153 @@
       </div>`).join('');
     box.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => abrirForm(lista.find((v) => String(v.id) === b.dataset.edit)); });
     box.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => terminar(lista.find((v) => String(v.id) === b.dataset.del)); });
+  }
+
+  // ── Histórico ───────────────────────────────────────────────────────────
+  const PERIODOS = [
+    ['3m', 'Últimos 3 meses'], ['ano', 'Este ano'], ['12m', 'Últimos 12 meses'], ['tudo', 'Tudo'],
+  ];
+  let periodoHist = '12m';
+
+  function intervalo(p) {
+    const hoje = todayISO();
+    const d = new Date();
+    if (p === 'ano') return [`${d.getFullYear()}-01-01`, hoje];
+    if (p === '3m' || p === '12m') {
+      const back = new Date(d.getFullYear(), d.getMonth() - (p === '3m' ? 3 : 12), d.getDate());
+      return [`${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}-${String(back.getDate()).padStart(2, '0')}`, hoje];
+    }
+    return ['2000-01-01', hoje];
+  }
+
+  // Totais do histórico: feitas, não feitas, reparações e por empresa
+  function resumoHistorico(rows) {
+    const feitas = rows.filter((r) => r.executed === true);
+    const naoFeitas = rows.filter((r) => r.executed === false);
+    const reparacoes = feitas.reduce((s, r) => s + (Number(r.repairs) || 0), 0);
+    const semNumero = feitas.filter((r) => r.repairs == null).length;
+    const porEmpresa = new Map();
+    for (const r of rows) {
+      const k = r.company || '—';
+      if (!porEmpresa.has(k)) porEmpresa.set(k, { company: k, feitas: 0, naoFeitas: 0, reparacoes: 0, ultima: null });
+      const e = porEmpresa.get(k);
+      if (r.executed === true) {
+        e.feitas += 1;
+        e.reparacoes += Number(r.repairs) || 0;
+        if (!e.ultima || r.date > e.ultima) e.ultima = r.date;
+      } else {
+        e.naoFeitas += 1;
+      }
+    }
+    return {
+      feitas: feitas.length,
+      naoFeitas: naoFeitas.length,
+      reparacoes,
+      semNumero,
+      media: feitas.length ? reparacoes / feitas.length : 0,
+      empresas: [...porEmpresa.values()].sort((a, b) => b.reparacoes - a.reparacoes || a.company.localeCompare(b.company, 'pt')),
+    };
+  }
+
+  async function carregarHistorico() {
+    const box = document.getElementById('vtLista');
+    if (!box) return;
+    box.innerHTML = '<div class="vt-vazio">A carregar…</div>';
+    const pedido = portalAtual;
+    const [from, to] = intervalo(periodoHist);
+    try {
+      const r = await api('GET', `?history=1&portal_id=${encodeURIComponent(pedido)}&from=${from}&to=${to}`);
+      if (pedido !== portalAtual || aba !== 'historico') return;
+      desenharHistorico(r.data || []);
+    } catch (e) {
+      box.innerHTML = `<div class="vt-vazio">${esc(e.message)}</div>`;
+    }
+  }
+
+  function desenharHistorico(rows) {
+    const box = document.getElementById('vtLista');
+    if (!box) return;
+    const s = resumoHistorico(rows);
+    const kpi = (v, l, c) => `<div class="vt-kpi"><div class="vt-kpi-v" style="color:${c}">${esc(v)}</div><div class="vt-kpi-l">${esc(l)}</div></div>`;
+    box.innerHTML = `
+      <div class="vt-bar" style="margin-bottom:10px;">
+        <select id="vtPeriodo" aria-label="Período">${PERIODOS.map(([k, t]) => `<option value="${k}"${k === periodoHist ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      </div>
+      <div class="vt-kpis">
+        ${kpi(s.feitas, 'Feitas', '#0d9488')}
+        ${kpi(s.reparacoes, 'Reparações', '#0b2d64')}
+        ${kpi(s.media.toFixed(1).replace('.', ','), 'Média / vistoria', '#2563eb')}
+        ${kpi(s.naoFeitas, 'Não feitas', '#dc2626')}
+      </div>
+      ${s.semNumero ? `<div class="vt-linha" style="margin:-4px 0 10px;color:#b45309;">${esc(s.semNumero)} vistoria(s) feita(s) sem nº de reparações registado.</div>` : ''}
+      ${rows.length ? `
+        <h4 class="vt-h4">Por empresa</h4>
+        <table class="vt-table"><thead><tr><th>Cliente</th><th>Feitas</th><th>Reparações</th><th>Média</th><th>Não feitas</th><th>Última</th></tr></thead><tbody>
+          ${s.empresas.map((e) => `<tr><td><strong>${esc(e.company)}</strong></td><td>${esc(e.feitas)}</td><td><strong>${esc(e.reparacoes)}</strong></td><td>${e.feitas ? esc((e.reparacoes / e.feitas).toFixed(1).replace('.', ',')) : '—'}</td><td>${esc(e.naoFeitas)}</td><td>${e.ultima ? esc(dm(e.ultima)) : '—'}</td></tr>`).join('')}
+        </tbody></table>
+        <h4 class="vt-h4">Vistorias</h4>
+        <table class="vt-table"><thead><tr><th>Data</th><th>Cliente</th><th>Reparações</th><th>Observações</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr>
+            <td>${esc(diaDaSemana(r.date).slice(0, 3))} ${esc(dm(r.date))}/${esc(String(r.date).slice(2, 4))}</td>
+            <td>${esc(r.company)}${r.ended ? ' <span style="color:#94a3b8;">(terminada)</span>' : ''}</td>
+            <td>${r.executed === true ? (r.repairs == null ? '<span style="color:#b45309;">—</span>' : `<strong>${esc(r.repairs)}</strong>`) : '<span style="color:#dc2626;">Não feita</span>'}</td>
+            <td style="color:#475569;">${esc(r.executed === true ? (r.report || '') : (r.not_done_reason || ''))}</td>
+          </tr>`).join('')}
+        </tbody></table>` : '<div class="vt-vazio">Sem vistorias feitas neste período.</div>'}`;
+    const sel = document.getElementById('vtPeriodo');
+    if (sel) sel.onchange = () => { periodoHist = sel.value; carregarHistorico(); };
+  }
+
+  // ── Realizado numa vistoria: nº de reparações ──────────────────────────
+  function askRepairs(appt) {
+    garantirEstilo();
+    return new Promise((resolve) => {
+      document.getElementById('vistoriaRealizada')?.remove();
+      const ov = document.createElement('div');
+      ov.className = 'vt-overlay';
+      ov.id = 'vistoriaRealizada';
+      ov.innerHTML = `
+        <div class="vt-modal" role="dialog" aria-label="Vistoria realizada" style="max-width:420px;">
+          <header><h3>✅ Vistoria realizada</h3><button class="vt-close" aria-label="Fechar">×</button></header>
+          <form class="vt-body vt-form" id="vtRealForm">
+            <div class="vt-linha" style="margin-bottom:12px;"><strong>${esc(appt.client_name || appt.car || '')}</strong> · ${esc(diaDaSemana(appt.date || todayISO()))} ${esc(dm(appt.date || todayISO()))}</div>
+            <div class="vt-field">
+              <label for="vtRepairs">Nº de reparações efetuadas *</label>
+              <input id="vtRepairs" type="number" inputmode="numeric" min="0" max="9999" step="1" required style="font-size:22px;font-weight:800;text-align:center;">
+            </div>
+            <div class="vt-field">
+              <label for="vtReport">Observações</label>
+              <textarea id="vtReport" rows="2" placeholder="Opcional"></textarea>
+            </div>
+            <div class="vt-foot">
+              <button type="button" class="vt-btn ghost" id="vtRealCancel">Cancelar</button>
+              <button type="submit" class="vt-btn primary" id="vtRealOk">Gravar e dar como realizada</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(ov);
+      const fechar = (val) => { ov.remove(); resolve(val); };
+      ov.querySelector('.vt-close').onclick = () => fechar(false);
+      ov.querySelector('#vtRealCancel').onclick = () => fechar(false);
+      ov.addEventListener('click', (e) => { if (e.target === ov) fechar(false); });
+      const input = ov.querySelector('#vtRepairs');
+      input.focus();
+      ov.querySelector('#vtRealForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const n = parseInt(input.value, 10);
+        if (!(n >= 0)) { input.focus(); return; }
+        const btn = ov.querySelector('#vtRealOk');
+        btn.disabled = true;
+        try {
+          await api('POST', '', { action: 'visit', appointment_id: appt.id, repairs: n, report: ov.querySelector('#vtReport').value });
+          appt.inspection_repairs = n;
+          fechar(true);
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      };
+    });
   }
 
   async function terminar(v) {
@@ -301,5 +477,5 @@
     if (r === 'admin' || r === 'coordenador' || (r && r !== 'comercial' && tipo === 'sm')) btn.style.display = '';
   });
 
-  window.vistorias = { open };
+  window.vistorias = { open, askRepairs, _resumoHistorico: resumoHistorico };
 })();
