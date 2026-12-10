@@ -12,7 +12,7 @@ function getAllServices(a) {
 
 function getTotalServiceTime(a) {
   const vt = a.vehicleType || a.vehicle_type || 'L';
-  const svcTimes = (typeof SERVICE_TIMES !== 'undefined' && SERVICE_TIMES) ? SERVICE_TIMES : { PB_L:90,LT_L:45,OC_L:60,REP_L:30,POL_L:45,RV_L:30,OUT_L:60, PB_P:120,LT_P:60,OC_P:90,REP_P:45,POL_P:60,RV_P:45,OUT_P:90, PB_A:150,LT_A:75,OC_A:105,REP_A:45,POL_A:60,RV_A:60,OUT_A:90, CALIB_EXTRA_L:30,CALIB_EXTRA_P:45,CALIB_EXTRA_A:45 };
+  const svcTimes = (typeof SERVICE_TIMES !== 'undefined' && SERVICE_TIMES) ? SERVICE_TIMES : { PB_L:90,LT_L:45,OC_L:60,REP_L:30,POL_L:45,RV_L:30,OUT_L:60, PB_P:120,LT_P:60,OC_P:90,REP_P:45,POL_P:60,RV_P:45,OUT_P:90, PB_A:150,LT_A:75,OC_A:105,REP_A:45,POL_A:60,RV_A:60,OUT_A:90, CALIB_EXTRA_L:30,CALIB_EXTRA_P:45,CALIB_EXTRA_A:45, VIST_L:180,VIST_P:180,VIST_A:180 };
   const vtKey = (vt||'L').toUpperCase().charAt(0);
   return getAllServices(a).reduce((sum, s) => {
     const code = (s.service||'PB').toUpperCase().split('-')[0].split(' ')[0];
@@ -77,7 +77,7 @@ window._addExtraServiceRow = function(serviceVal, customTime) {
   const sel = document.createElement('select');
   sel.className = 'extra-svc-select';
   sel.style.cssText = 'flex:1;padding:10px;border:1.5px solid #d1d5db;border-radius:8px;font-size:14px;';
-  [['','Selecionar...'],['PB','PB - Para-brisas'],['LT','LT - Lateral'],['OC','OC - Óculo'],['TETO','TETO - Teto'],['REP','REP - Reparação'],['POL','POL - Polimento'],['OUT','OUT - Outros']].forEach(([v,t]) => {
+  [['','Selecionar...'],['PB','PB - Para-brisas'],['LT','LT - Lateral'],['OC','OC - Óculo'],['TETO','TETO - Teto'],['REP','REP - Reparação'],['POL','POL - Polimento'],['OUT','OUT - Outros'],['VIST','VIST - Vistoria']].forEach(([v,t]) => {
     const opt = document.createElement('option');
     opt.value = v; opt.textContent = t;
     sel.appendChild(opt);

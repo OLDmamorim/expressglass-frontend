@@ -1073,9 +1073,10 @@ window.CLAIM_REASONS = CLAIM_REASONS;
 //   POL  polimento — idem
 //   RV   retirar vidro — tira o existente, não põe nenhum
 //   CAL  calibragem ADAS — não leva vidro
+//   VIST vistoria periódica a uma empresa (3 horas) — não leva vidro
 // OUT e RECL ficam de fora de propósito: podem envolver vidro, e dá-los
 // como "sem peça" faria um vidro ficar por encomendar sem ninguém notar.
-const SERVICOS_SEM_VIDRO = ['REP', 'POL', 'RV', 'CAL'];
+const SERVICOS_SEM_VIDRO = ['REP', 'POL', 'RV', 'CAL', 'VIST'];
 // Normaliza o que vier gravado ('LT', 'LT - Lateral', 'lt-lateral') no código.
 function codigoServico(service) {
   return service ? String(service).toUpperCase().trim().split(' ')[0].split('-')[0] : '';
@@ -1101,7 +1102,7 @@ window.agendamentoUsaVidro = agendamentoUsaVidro;
 // Retirar Vidro depende da segunda. O RV não encomenda nada — mas tirar o
 // vidro é precisamente o trabalho dele, por isso precisa do botão. A
 // reparação, o polimento e a calibragem nunca tiram vidro nenhum.
-const SERVICOS_QUE_NAO_TIRAM_VIDRO = ['REP', 'POL', 'CAL'];
+const SERVICOS_QUE_NAO_TIRAM_VIDRO = ['REP', 'POL', 'CAL', 'VIST'];
 function servicoTiraVidro(service) {
   return !SERVICOS_QUE_NAO_TIRAM_VIDRO.includes(codigoServico(service));
 }
@@ -1312,6 +1313,8 @@ const SERVICE_TIMES = {
   PB_L: 90, LT_L: 45, OC_L: 60, TETO_L: 90, REP_L: 30, POL_L: 45, RV_L: 30, OUT_L: 60,
   PB_P: 120, LT_P: 60, OC_P: 90, TETO_P: 120, REP_P: 45, POL_P: 60, RV_P: 45, OUT_P: 90,
   PB_A: 150, LT_A: 75, OC_A: 105, TETO_A: 150, REP_A: 45, POL_A: 60, RV_A: 60, OUT_A: 90,
+  // Vistoria periódica: 3 horas, seja qual for o veículo
+  VIST_L: 180, VIST_P: 180, VIST_A: 180,
   // Tempo extra por calibragem ADAS (em minutos, somado ao serviço base)
   CALIB_EXTRA_L: 30,
   CALIB_EXTRA_P: 45,

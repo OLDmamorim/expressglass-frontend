@@ -166,6 +166,7 @@
         <button id="btnRececaoVidros" class="nav-button" style="display:none;background:#0b2d64;color:#fff;border:1px solid #0b2d64;font-weight:700;position:relative;" title="Receção de Vidros" onclick="window.glassReception?.openCoordPanel()">📦 Receção Vidros</button>
         <button id="btnRelatoriosDesk" class="nav-button" style="display:none;" title="Relatórios" onclick="openReportsPanel()">📊 Relatórios</button>
         <button id="btnAlmocosDesk" class="nav-button" style="display:none;" title="Almoços das equipas" onclick="window.lunchBreak?.openReport()">🍽️ Almoços</button>
+        <button id="btnVistoriasDesk" class="nav-button" style="display:none;" title="Vistorias periódicas das equipas SM" onclick="window.vistorias?.open()">🔍 Vistorias</button>
         <button id="btnHistoricoDesk" class="nav-button" style="display:none;" title="Histórico de Serviços" onclick="window.historicoModal?.open()">🕘 Histórico</button>
         <button id="printPage" class="nav-button">🖨 Imprimir</button>
         <!-- Guia AT upload (coordinator/admin only, desktop) -->
@@ -510,6 +511,7 @@
                 <option value="RV">RV - Retirar Vidro</option>
                 <option value="OUT">OUT - Outros</option>
                 <option value="RECL">RECL - Reclamação</option>
+                <option value="VIST">VIST - Vistoria</option>
                 <option value="CAL" style="display:none">CAL - Calibragem</option>
               </select>
               <!-- Reclamação: pede (sem obrigar) o nº da FS da ficha aberta -->
@@ -880,6 +882,7 @@
   <script src="rota-do-dia-map.js?v=2026-06-15c"></script>
   <script src="timeline-rota.js?v=2026-06-26a"></script>
   <script src="lunch-break.js?v=2026-11-30a"></script>
+  <script src="vistorias.js?v=2026-12-10a"></script>
   <script src="commercial-requests-poll.js?v=2026-04-17"></script>
   <script src="weekly-reminder.js?v=2026-06-12a"></script>
   <script src="route-optimization-alert.js?v=2026-06-15c"></script>

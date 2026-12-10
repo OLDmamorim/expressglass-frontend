@@ -27,3 +27,7 @@
 # quando em Lisboa são 17h (verão = UTC+1, inverno = UTC)
 [functions."weekly-report-cron"]
   schedule = "0 16,17 * * 5"
+
+# Vistorias periódicas: mantém-nas na agenda dos SM 12 semanas à frente
+[functions."inspections-cron"]
+  schedule = "30 4 * * *"
