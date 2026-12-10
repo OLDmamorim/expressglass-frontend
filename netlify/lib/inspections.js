@@ -43,6 +43,7 @@ function ensureInspectionsSchema(pool) {
   if (!schemaReady) {
     schemaReady = (async () => {
       await pool.query(SCHEMA_SQL);
+      await loadColumnLimits(pool);
       // O serviço Vistoria tem de caber na regra dos tipos de serviço
       const { rows } = await pool.query(
         `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'appointments_service_check'`
@@ -64,6 +65,16 @@ function toDate(iso) { return new Date(`${String(iso).slice(0, 10)}T12:00:00Z`);
 function iso(d) { return d.toISOString().slice(0, 10); }
 function addDays(isoDate, n) { return iso(new Date(toDate(isoDate).getTime() + n * 86400000)); }
 function weekdayOf(isoDate) { return toDate(isoDate).getUTCDay(); }
+
+// Data "AAAA-MM-DD" a partir do que vier da base de dados: o pg devolve as
+// colunas DATE como Date (meia-noite local), não como texto.
+function dateStr(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) {
+    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  }
+  return String(v).slice(0, 10);
+}
 
 // Primeiro dia >= isoDate que cai no dia da semana pedido
 function firstOnWeekday(isoDate, weekday) {
@@ -87,7 +98,7 @@ function nthWeekdayOfMonth(year, month0, weekday, n) {
 // dela; mensal repete a mesma ordem no mês (ex.: 2.ª terça-feira).
 function occurrences(insp, from, to) {
   const weekday = Number(insp.weekday);
-  const first = firstOnWeekday(String(insp.start_date).slice(0, 10), weekday);
+  const first = firstOnWeekday(dateStr(insp.start_date), weekday);
   const out = [];
   if (insp.frequency === 'mensal') {
     const n = ordinalInMonth(first);
@@ -144,8 +155,28 @@ function parseInspectionInput(body) {
   };
 }
 
-// Campos do serviço na agenda a partir da vistoria
-function appointmentFields(insp) {
+// Tamanho máximo de cada coluna de texto de appointments (VARCHAR(n)); lido
+// uma vez da base de dados para não estourar com nomes de empresa compridos.
+const colLimits = {};
+async function loadColumnLimits(pool) {
+  const { rows } = await pool.query(
+    `SELECT column_name, character_maximum_length AS max
+       FROM information_schema.columns
+      WHERE table_name = 'appointments' AND character_maximum_length IS NOT NULL`
+  );
+  for (const r of rows) colLimits[String(r.column_name).toLowerCase()] = Number(r.max);
+}
+
+function cut(value, column, limits) {
+  if (value == null) return null;
+  const max = limits[column];
+  const s = String(value);
+  return max && s.length > max ? s.slice(0, max) : s;
+}
+
+// Campos do serviço na agenda a partir da vistoria. Na agenda a matrícula é
+// "VISTORIA", o carro "Vistoria" e o cliente é o nome da empresa.
+function appointmentFields(insp, limits = colLimits) {
   const contacto = [insp.contact_name, insp.contact_phone].filter(Boolean).join(' · ');
   const notes = [
     `Vistoria ${String(FREQUENCIES[insp.frequency] || '').toLowerCase()}`,
@@ -153,14 +184,14 @@ function appointmentFields(insp) {
     insp.notes || null,
   ].filter(Boolean).join(' — ');
   return {
-    plate: 'VISTORIA',
-    car: insp.company,
-    client_name: insp.company,
+    plate: cut('VISTORIA', 'plate', limits),
+    car: cut('Vistoria', 'car', limits),
+    client_name: cut(insp.company, 'client_name', limits),
     service: 'VIST',
-    address: insp.address || null,
-    locality: insp.locality || null,
-    phone: insp.contact_phone || null,
-    notes,
+    address: cut(insp.address || null, 'address', limits),
+    locality: cut(insp.locality || null, 'locality', limits),
+    phone: cut(insp.contact_phone || null, 'phone', limits),
+    notes: cut(notes, 'notes', limits),
     period: insp.period || 'Manhã',
   };
 }
@@ -169,7 +200,7 @@ function appointmentFields(insp) {
 async function generateAppointments(pool, insp, today) {
   if (!insp.active) return 0;
   const horizon = addDays(today, HORIZON_DAYS);
-  const from = insp.generated_until ? addDays(String(insp.generated_until).slice(0, 10), 1) : today;
+  const from = insp.generated_until ? addDays(dateStr(insp.generated_until), 1) : today;
   const start = from < today ? today : from;
   if (start > horizon) return 0;
   const dates = occurrences(insp, start, horizon);
@@ -229,4 +260,5 @@ module.exports = {
   refreshFutureAppointments,
   lisbonToday,
   addDays,
+  dateStr,
 };

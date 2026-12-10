@@ -69,3 +69,18 @@ test('gera 12 semanas à frente e não volta a gerar o que já gerou', async () 
   // Desativada: nada
   assert.equal(await generateAppointments(pool, { ...insp, active: false }, '2026-12-10'), 0);
 });
+
+test('aceita as datas como vêm da base de dados (Date) e corta textos compridos', async () => {
+  const { dateStr, appointmentFields } = require('../netlify/lib/inspections');
+  assert.equal(dateStr(new Date(2027, 0, 9)), '2027-01-09');
+  assert.equal(dateStr('2027-01-09'), '2027-01-09');
+  // Como o pg devolve uma vistoria acabada de gravar: start_date é um Date
+  const d = occurrences({ frequency: 'mensal', weekday: 6, start_date: new Date(2027, 0, 9) }, '2026-12-10', '2027-03-31');
+  assert.deepEqual(d, ['2027-01-09', '2027-02-13', '2027-03-13']);
+  const f = appointmentFields(
+    { company: 'My Work Construção e Serviços Unipessoal Lda', frequency: 'mensal', period: 'Manhã' },
+    { car: 30, client_name: 20 }
+  );
+  assert.equal(f.car, 'Vistoria');
+  assert.equal(f.client_name, 'My Work Construção e');
+});

@@ -16,6 +16,7 @@ const {
   removeFutureAppointments,
   refreshFutureAppointments,
   lisbonToday,
+  dateStr,
 } = require('../lib/inspections');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
@@ -36,6 +37,22 @@ function userFromEvent(event) {
   const auth = event.headers.authorization || event.headers.Authorization || '';
   if (!auth.startsWith('Bearer ')) return null;
   try { return jwt.verify(auth.substring(7), JWT_SECRET); } catch (_e) { return null; }
+}
+
+// Corre fn(db) numa transação: ou fica tudo gravado, ou nada.
+async function withTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 const LIST_SQL = `
@@ -72,7 +89,11 @@ exports.handler = async (event) => {
       const { rows: active } = await pool.query(
         'SELECT * FROM inspections WHERE portal_id = $1 AND active', [access.portalId]
       );
-      for (const insp of active) await generateAppointments(pool, insp, today);
+      for (const insp of active) {
+        try { await withTransaction((db) => generateAppointments(db, insp, today)); } catch (error) {
+          console.error(`[inspections] gerar vistoria ${insp.id}`, error);
+        }
+      }
       const { rows } = await pool.query(LIST_SQL, [access.portalId, today]);
       return reply(200, { success: true, data: rows });
     }
@@ -88,15 +109,19 @@ exports.handler = async (event) => {
       const parsed = parseInspectionInput(body);
       if (parsed.error) return reply(400, { success: false, error: parsed.error });
       const v = parsed.value;
-      const { rows } = await pool.query(
-        `INSERT INTO inspections (portal_id, company, address, locality, place_id, frequency, weekday,
-                                  period, start_date, contact_name, contact_phone, notes, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-        [access.portalId, v.company, v.address, v.locality, v.place_id, v.frequency, v.weekday,
-          v.period, v.start_date, v.contact_name, v.contact_phone, v.notes, user.username || user.name || null]
-      );
-      const created = await generateAppointments(pool, rows[0], today);
-      return reply(201, { success: true, data: rows[0], created });
+      // Tudo ou nada: se a agenda falhar, a vistoria também não fica gravada
+      const result = await withTransaction(async (db) => {
+        const { rows } = await db.query(
+          `INSERT INTO inspections (portal_id, company, address, locality, place_id, frequency, weekday,
+                                    period, start_date, contact_name, contact_phone, notes, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+          [access.portalId, v.company, v.address, v.locality, v.place_id, v.frequency, v.weekday,
+            v.period, v.start_date, v.contact_name, v.contact_phone, v.notes, user.username || user.name || null]
+        );
+        const created = await generateAppointments(db, rows[0], today);
+        return { data: rows[0], created };
+      });
+      return reply(201, { success: true, ...result });
     }
 
     if (event.httpMethod === 'PUT' || event.httpMethod === 'DELETE') {
@@ -120,30 +145,33 @@ exports.handler = async (event) => {
       const scheduleChanged = v.frequency !== current.frequency
         || Number(v.weekday) !== Number(current.weekday)
         || v.period !== current.period
-        || v.start_date !== String(current.start_date instanceof Date ? current.start_date.toISOString() : current.start_date).slice(0, 10);
-      const { rows } = await pool.query(
-        `UPDATE inspections
-            SET company = $1, address = $2, locality = $3, place_id = $4, frequency = $5, weekday = $6,
-                period = $7, start_date = $8, contact_name = $9, contact_phone = $10, notes = $11,
-                generated_until = CASE WHEN $12::boolean THEN NULL ELSE generated_until END,
-                updated_at = NOW()
-          WHERE id = $13 RETURNING *`,
-        [v.company, v.address, v.locality, v.place_id, v.frequency, v.weekday, v.period, v.start_date,
-          v.contact_name, v.contact_phone, v.notes, scheduleChanged, id]
-      );
-      let created = 0;
-      if (scheduleChanged) {
-        await removeFutureAppointments(pool, id, today);
-        created = await generateAppointments(pool, rows[0], today);
-      } else {
-        await refreshFutureAppointments(pool, rows[0], today);
-      }
-      return reply(200, { success: true, data: rows[0], created, rescheduled: scheduleChanged });
+        || v.start_date !== dateStr(current.start_date);
+      const result = await withTransaction(async (db) => {
+        const { rows } = await db.query(
+          `UPDATE inspections
+              SET company = $1, address = $2, locality = $3, place_id = $4, frequency = $5, weekday = $6,
+                  period = $7, start_date = $8, contact_name = $9, contact_phone = $10, notes = $11,
+                  generated_until = CASE WHEN $12::boolean THEN NULL ELSE generated_until END,
+                  updated_at = NOW()
+            WHERE id = $13 RETURNING *`,
+          [v.company, v.address, v.locality, v.place_id, v.frequency, v.weekday, v.period, v.start_date,
+            v.contact_name, v.contact_phone, v.notes, scheduleChanged, id]
+        );
+        let created = 0;
+        if (scheduleChanged) {
+          await removeFutureAppointments(db, id, today);
+          created = await generateAppointments(db, rows[0], today);
+        } else {
+          await refreshFutureAppointments(db, rows[0], today);
+        }
+        return { data: rows[0], created };
+      });
+      return reply(200, { success: true, ...result, rescheduled: scheduleChanged });
     }
 
     return reply(405, { success: false, error: 'Método não suportado' });
   } catch (error) {
     console.error('[inspections]', error);
-    return reply(500, { success: false, error: 'Erro ao gravar a vistoria' });
+    return reply(500, { success: false, error: `Erro ao gravar a vistoria: ${String(error.message || error).slice(0, 200)}` });
   }
 };
