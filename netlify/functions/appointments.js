@@ -217,6 +217,26 @@ exports.handler = async (event) => {
     await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_resolved_at TIMESTAMPTZ`);
   } catch(migErr) { console.warn('Migration claim warning:', migErr.message); }
 
+  // Uma vez só: reclamações que herdaram o Realizado do serviço original
+  // (ficaram "resolvidas" no mesmo minuto em que abriram) voltam a por tratar.
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS mycar_poller_state (k TEXT PRIMARY KEY, v TEXT)`);
+    const { rows: mk } = await pool.query(`SELECT 1 FROM mycar_poller_state WHERE k = 'reclamacoes_herdadas_corrigidas'`);
+    if (!mk.length) {
+      const r = await pool.query(`
+        UPDATE appointments
+           SET executed = NULL, claim_resolved_at = NULL, updated_at = NOW()
+         WHERE executed IS TRUE
+           AND claim_at IS NOT NULL AND claim_resolved_at IS NOT NULL
+           AND claim_resolved_at <= claim_at + INTERVAL '2 minutes'`);
+      await pool.query(
+        `INSERT INTO mycar_poller_state (k, v) VALUES ('reclamacoes_herdadas_corrigidas', $1) ON CONFLICT (k) DO NOTHING`,
+        [String(r.rowCount || 0)]
+      );
+      console.log(`[appointments] reclamações herdadas corrigidas: ${r.rowCount || 0}`);
+    }
+  } catch(migErr) { console.warn('Migration reclamacoes_herdadas warning:', migErr.message); }
+
   try {
     await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reception_date DATE`);
   } catch(migErr) { console.warn('Migration reception_date warning:', migErr.message); }
@@ -650,13 +670,13 @@ exports.handler = async (event) => {
         }
       }
       const effectivePortalId = existing.portal_id;
-      const executedVal = data.executed !== undefined ? data.executed : existing.executed;
+      let executedVal = data.executed !== undefined ? data.executed : existing.executed;
       // Auto-clear not_done_reason when date changes (rescheduling exits "não realizado" status).
       // If caller explicitly sends not_done_reason, honour it; otherwise auto-clear on date change.
       const existingDate = existing.date ? String(existing.date).slice(0, 10) : null;
       const newDate = data.date ? String(data.date).slice(0, 10) : null;
       const dateChanged = newDate && existingDate !== newDate;
-      const notDoneReasonVal = data.not_done_reason !== undefined
+      let notDoneReasonVal = data.not_done_reason !== undefined
         ? data.not_done_reason
         : (dateChanged && existing.not_done_reason ? null : existing.not_done_reason);
       // Set not_done_at when reason is first set; keep it as historical record even when reason is cleared.
@@ -683,6 +703,19 @@ exports.handler = async (event) => {
         ].filter(x => typeof x === 'string').join(' ');
         return /reclama[cç][aã]o/i.test(txt);
       })();
+      // Um serviço que passa agora a reclamação (já realizado, por exemplo)
+      // não herda o Realizado/Não realizado: a reclamação começa por tratar.
+      const wasClaim = (function() {
+        if (existing.claim === true) return true;
+        if (existing.claim === false) return false;
+        if (existing.service === 'RECL') return true;
+        const txt = [existing.notes, existing.client_name, existing.extra].filter(x => typeof x === 'string').join(' ');
+        return /reclama[cç][aã]o/i.test(txt);
+      })();
+      if (claimActive && !wasClaim) {
+        executedVal = null;
+        notDoneReasonVal = null;
+      }
       const claimAtVal = claimActive ? (existing.claim_at || new Date().toISOString()) : null;
       const claimResolvedAtVal = (claimActive && executedVal === true)
         ? (existing.executed === true && existing.claim_resolved_at ? existing.claim_resolved_at : new Date().toISOString())
