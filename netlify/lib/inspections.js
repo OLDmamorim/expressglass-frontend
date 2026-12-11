@@ -39,6 +39,7 @@ const SCHEMA_SQL = `
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_id INTEGER;
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_repairs INTEGER;
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_report TEXT;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS inspection_cancelled BOOLEAN;
   CREATE INDEX IF NOT EXISTS appointments_inspection_idx ON appointments (inspection_id) WHERE inspection_id IS NOT NULL;
 `;
 

@@ -103,10 +103,13 @@
       .vt-form input,.vt-form select,.vt-form textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;font-family:inherit;}
       .vt-form .vt-hint{font-size:11px;color:#64748b;margin-top:3px;}
       .vt-form .vt-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:6px;}
+      .vt-opcoes{display:flex;gap:8px;flex-wrap:wrap;}
+      .vt-opcao{flex:1 1 150px;display:flex !important;align-items:center;gap:8px;padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:8px;cursor:pointer;font-size:14px !important;font-weight:700 !important;color:#1f2a3d !important;margin:0 !important;}
+      .vt-opcao input{width:auto !important;accent-color:#dc2626;}
       .vt-tabs{display:flex;gap:4px;border-bottom:2px solid #e3e8ef;margin-bottom:12px;}
       .vt-tab{background:none;border:none;padding:8px 14px;font-weight:700;font-size:13px;color:#64748b;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;font-family:inherit;}
       .vt-tab.on{color:#0b2d64;border-bottom-color:#0d9488;}
-      .vt-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
+      .vt-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
       .vt-kpi{background:#f8fafc;border-radius:8px;padding:10px;text-align:center;}
       .vt-kpi-v{font-size:22px;font-weight:800;}
       .vt-kpi-l{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}
@@ -228,18 +231,21 @@
   // Totais do histórico: feitas, não feitas, reparações e por empresa
   function resumoHistorico(rows) {
     const feitas = rows.filter((r) => r.executed === true);
-    const naoFeitas = rows.filter((r) => r.executed === false);
+    const canceladas = rows.filter((r) => r.executed === false && r.cancelled === true);
+    const naoFeitas = rows.filter((r) => r.executed === false && r.cancelled !== true);
     const reparacoes = feitas.reduce((s, r) => s + (Number(r.repairs) || 0), 0);
     const semNumero = feitas.filter((r) => r.repairs == null).length;
     const porEmpresa = new Map();
     for (const r of rows) {
       const k = r.company || '—';
-      if (!porEmpresa.has(k)) porEmpresa.set(k, { company: k, feitas: 0, naoFeitas: 0, reparacoes: 0, ultima: null });
+      if (!porEmpresa.has(k)) porEmpresa.set(k, { company: k, feitas: 0, naoFeitas: 0, canceladas: 0, reparacoes: 0, ultima: null });
       const e = porEmpresa.get(k);
       if (r.executed === true) {
         e.feitas += 1;
         e.reparacoes += Number(r.repairs) || 0;
         if (!e.ultima || r.date > e.ultima) e.ultima = r.date;
+      } else if (r.cancelled === true) {
+        e.canceladas += 1;
       } else {
         e.naoFeitas += 1;
       }
@@ -247,6 +253,7 @@
     return {
       feitas: feitas.length,
       naoFeitas: naoFeitas.length,
+      canceladas: canceladas.length,
       reparacoes,
       semNumero,
       media: feitas.length ? reparacoes / feitas.length : 0,
@@ -283,19 +290,20 @@
         ${kpi(s.reparacoes, 'Reparações', '#0b2d64')}
         ${kpi(s.media.toFixed(1).replace('.', ','), 'Média / vistoria', '#2563eb')}
         ${kpi(s.naoFeitas, 'Não feitas', '#dc2626')}
+        ${kpi(s.canceladas, 'Canceladas', '#64748b')}
       </div>
       ${s.semNumero ? `<div class="vt-linha" style="margin:-4px 0 10px;color:#b45309;">${esc(s.semNumero)} vistoria(s) feita(s) sem nº de reparações registado.</div>` : ''}
       ${rows.length ? `
         <h4 class="vt-h4">Por empresa</h4>
-        <table class="vt-table"><thead><tr><th>Cliente</th><th>Feitas</th><th>Reparações</th><th>Média</th><th>Não feitas</th><th>Última</th></tr></thead><tbody>
-          ${s.empresas.map((e) => `<tr><td><strong>${esc(e.company)}</strong></td><td>${esc(e.feitas)}</td><td><strong>${esc(e.reparacoes)}</strong></td><td>${e.feitas ? esc((e.reparacoes / e.feitas).toFixed(1).replace('.', ',')) : '—'}</td><td>${esc(e.naoFeitas)}</td><td>${e.ultima ? esc(dm(e.ultima)) : '—'}</td></tr>`).join('')}
+        <table class="vt-table"><thead><tr><th>Cliente</th><th>Feitas</th><th>Reparações</th><th>Média</th><th>Não feitas</th><th>Canceladas</th><th>Última</th></tr></thead><tbody>
+          ${s.empresas.map((e) => `<tr><td><strong>${esc(e.company)}</strong></td><td>${esc(e.feitas)}</td><td><strong>${esc(e.reparacoes)}</strong></td><td>${e.feitas ? esc((e.reparacoes / e.feitas).toFixed(1).replace('.', ',')) : '—'}</td><td>${esc(e.naoFeitas)}</td><td>${esc(e.canceladas)}</td><td>${e.ultima ? esc(dm(e.ultima)) : '—'}</td></tr>`).join('')}
         </tbody></table>
         <h4 class="vt-h4">Vistorias</h4>
         <table class="vt-table"><thead><tr><th>Data</th><th>Cliente</th><th>Reparações</th><th>Observações</th></tr></thead><tbody>
           ${rows.map((r) => `<tr>
             <td>${esc(diaDaSemana(r.date).slice(0, 3))} ${esc(dm(r.date))}/${esc(String(r.date).slice(2, 4))}</td>
             <td>${esc(r.company)}${r.ended ? ' <span style="color:#94a3b8;">(terminada)</span>' : ''}</td>
-            <td>${r.executed === true ? (r.repairs == null ? '<span style="color:#b45309;">—</span>' : `<strong>${esc(r.repairs)}</strong>`) : '<span style="color:#dc2626;">Não feita</span>'}</td>
+            <td>${r.executed === true ? (r.repairs == null ? '<span style="color:#b45309;">—</span>' : `<strong>${esc(r.repairs)}</strong>`) : (r.cancelled ? '<span style="color:#64748b;">Cancelada</span>' : '<span style="color:#dc2626;">Não feita</span>')}</td>
             <td style="color:#475569;">${esc(r.executed === true ? (r.report || '') : (r.not_done_reason || ''))}</td>
           </tr>`).join('')}
         </tbody></table>` : '<div class="vt-vazio">Sem vistorias feitas neste período.</div>'}`;
@@ -477,7 +485,7 @@
   }
 
   // ── Vistoria não feita: motivo e nova data obrigatórios ─────────────────
-  const MOTIVOS_NAO_FEITA = ['Empresa fechada', 'Contacto não disponível', 'Cliente pediu para adiar', 'Falta de tempo', 'Condições meteorológicas'];
+  const MOTIVOS_NAO_FEITA = ['Cliente sem disponibilidade', 'Empresa fechada', 'Contacto não disponível', 'Cliente pediu para adiar', 'Falta de tempo', 'Condições meteorológicas'];
 
   function askNotDone(appt) {
     garantirEstilo();
@@ -503,10 +511,18 @@
               <input id="vtNdOutro" placeholder="Descreva o motivo" style="display:none;margin-top:6px;">
             </div>
             <div class="vt-field">
+              <label>O que fazer? *</label>
+              <div class="vt-opcoes">
+                <label class="vt-opcao"><input type="radio" name="vtNdAcao" value="reagendar" checked> 📅 Reagendar</label>
+                <label class="vt-opcao"><input type="radio" name="vtNdAcao" value="cancelar"> ✗ Cancelar esta vistoria</label>
+              </div>
+            </div>
+            <div class="vt-field" id="vtNdDataBox">
               <label for="vtNdData">Nova data da vistoria *</label>
               <input type="date" id="vtNdData" required min="${todayISO()}" value="">
               <div class="vt-hint">Obrigatório: a vistoria fica marcada nesse dia na agenda. Sugestão: ${esc(diaDaSemana(amanha))} ${esc(dm(amanha))}.</div>
             </div>
+            <div class="vt-hint" id="vtNdCancelHint" style="display:none;margin:-4px 0 10px;">Só esta data é cancelada (por exemplo, o cliente não tem disponibilidade). As próximas vistorias continuam na agenda.</div>
             <div class="vt-foot">
               <button type="button" class="vt-btn ghost" id="vtNdCancel">Voltar</button>
               <button type="submit" class="vt-btn primary" style="background:#dc2626;" id="vtNdOk">Gravar e reagendar</button>
@@ -519,19 +535,34 @@
       ov.querySelector('#vtNdCancel').onclick = () => fechar(false);
       const sel = ov.querySelector('#vtNdMotivo');
       const outro = ov.querySelector('#vtNdOutro');
+      const dataInput = ov.querySelector('#vtNdData');
+      const acao = () => ov.querySelector('input[name="vtNdAcao"]:checked').value;
       sel.onchange = () => { outro.style.display = sel.value === '__outro__' ? '' : 'none'; outro.required = sel.value === '__outro__'; };
+      ov.querySelectorAll('input[name="vtNdAcao"]').forEach((r) => {
+        r.onchange = () => {
+          const cancelar = acao() === 'cancelar';
+          ov.querySelector('#vtNdDataBox').style.display = cancelar ? 'none' : '';
+          ov.querySelector('#vtNdCancelHint').style.display = cancelar ? '' : 'none';
+          dataInput.required = !cancelar;
+          ov.querySelector('#vtNdOk').textContent = cancelar ? 'Cancelar vistoria' : 'Gravar e reagendar';
+          if (cancelar && !sel.value) sel.value = 'Cliente sem disponibilidade';
+        };
+      });
       sel.focus();
       ov.querySelector('#vtNdForm').onsubmit = async (e) => {
         e.preventDefault();
+        const cancelar = acao() === 'cancelar';
         const reason = sel.value === '__outro__' ? outro.value.trim() : sel.value;
-        const newDate = ov.querySelector('#vtNdData').value;
+        const newDate = dataInput.value;
         if (!reason) { (sel.value === '__outro__' ? outro : sel).focus(); return; }
-        if (!newDate || newDate < todayISO()) { ov.querySelector('#vtNdData').focus(); toast('Escolha a nova data (hoje ou depois)', 'error'); return; }
+        if (!cancelar && (!newDate || newDate < todayISO())) { dataInput.focus(); toast('Escolha a nova data (hoje ou depois)', 'error'); return; }
         const btn = ov.querySelector('#vtNdOk');
         btn.disabled = true;
         try {
-          const r = await api('POST', '', { action: 'not_done', appointment_id: appt.id, reason, new_date: newDate });
-          toast(`Vistoria reagendada para ${diaDaSemana(newDate)} ${dm(newDate)}`, 'success');
+          const r = await api('POST', '', cancelar
+            ? { action: 'not_done', appointment_id: appt.id, reason, cancel: true }
+            : { action: 'not_done', appointment_id: appt.id, reason, new_date: newDate });
+          toast(cancelar ? 'Vistoria cancelada' : `Vistoria reagendada para ${diaDaSemana(newDate)} ${dm(newDate)}`, 'success');
           fechar(r.rescheduled || true);
         } catch (err) {
           toast(err.message, 'error');

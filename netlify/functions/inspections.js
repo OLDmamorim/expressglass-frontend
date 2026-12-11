@@ -86,6 +86,7 @@ const HISTORY_SQL = `
   SELECT a.id, a.date::text AS date, a.period, a.inspection_id,
          COALESCE(i.company, a.client_name, a.car) AS company,
          a.executed, a.not_done_reason, a.inspection_repairs AS repairs, a.inspection_report AS report,
+         COALESCE(a.inspection_cancelled, FALSE) AS cancelled,
          (i.id IS NOT NULL AND NOT i.active) AS ended
     FROM appointments a
     LEFT JOIN inspections i ON i.id = a.inspection_id
@@ -135,14 +136,17 @@ exports.handler = async (event) => {
       return reply(200, { success: true, repairs, report });
     }
 
-    // Vistoria não feita: motivo obrigatório e nova data (reagendamento)
+    // Vistoria não feita: motivo obrigatório e, ou nova data (reagendamento),
+    // ou cancelada (cancel: true — p.ex. o cliente não tem disponibilidade;
+    // só esta data sai, a periodicidade continua)
     if (event.httpMethod === 'POST' && body.action === 'not_done') {
       const apptId = parseInt(body.appointment_id, 10);
       const reason = String(body.reason || '').trim().slice(0, 300);
+      const cancel = body.cancel === true;
       const newDate = String(body.new_date || '').slice(0, 10);
       if (!apptId) return reply(400, { success: false, error: 'Indique o serviço' });
       if (!reason) return reply(400, { success: false, error: 'Indique o motivo' });
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate) || newDate < today) {
+      if (!cancel && (!/^\d{4}-\d{2}-\d{2}$/.test(newDate) || newDate < today)) {
         return reply(400, { success: false, error: 'Indique a nova data (hoje ou depois)' });
       }
       const { rows: found } = await pool.query('SELECT * FROM appointments WHERE id = $1', [apptId]);
@@ -152,9 +156,11 @@ exports.handler = async (event) => {
       if (access.error) return reply(access.status, { success: false, error: access.error });
       const result = await withTransaction(async (db) => {
         await db.query(
-          'UPDATE appointments SET executed = FALSE, not_done_reason = $1, updated_at = NOW() WHERE id = $2',
-          [reason, apptId]
+          `UPDATE appointments SET executed = FALSE, not_done_reason = $1, inspection_cancelled = $3, updated_at = NOW()
+            WHERE id = $2`,
+          [cancel ? `Cancelada: ${reason}`.slice(0, 300) : reason, apptId, cancel]
         );
+        if (cancel) return null;
         const notes = [`Reagendada de ${dm(dateStr(a.date))} (${reason})`, a.notes].filter(Boolean).join(' — ');
         const { rows } = await db.query(
           `INSERT INTO appointments (
@@ -170,7 +176,7 @@ exports.handler = async (event) => {
         );
         return rows[0];
       });
-      return reply(200, { success: true, rescheduled: result });
+      return reply(200, { success: true, cancelled: cancel, rescheduled: result });
     }
 
     // Vistorias passadas por confirmar: a partir do dia útil seguinte, ainda
