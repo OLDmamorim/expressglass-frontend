@@ -6,6 +6,9 @@
 //          → cria a vistoria e os serviços "VIST" na agenda (12 semanas à frente)
 //   PUT    ?id + os mesmos campos    → altera; se mudar o dia/periodicidade, refaz as datas futuras
 //   DELETE ?id                       → desativa e tira da agenda as vistorias futuras por fazer
+//   GET    ?pending=1&portal_id      → vistorias passadas por confirmar (a partir do dia útil seguinte)
+//   POST   { action:'visit', appointment_id, repairs, report, mark_done }  → nº de reparações
+//   POST   { action:'not_done', appointment_id, reason, new_date }         → não feita + reagenda
 const { Pool } = require('pg');
 const jwt = require('jsonwebtoken');
 const { resolvePortalAccess } = require('../lib/lunch-breaks');
@@ -17,7 +20,13 @@ const {
   refreshFutureAppointments,
   lisbonToday,
   dateStr,
+  askConfirmation,
 } = require('../lib/inspections');
+
+function dm(iso) {
+  const [, m, d] = String(iso || '').slice(0, 10).split('-');
+  return d && m ? `${d}/${m}` : '';
+}
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -113,11 +122,76 @@ exports.handler = async (event) => {
       const access = resolvePortalAccess(user, appt[0].portal_id, { write: true });
       if (access.error) return reply(access.status, { success: false, error: access.error });
       const report = String(body.report || '').trim().slice(0, 2000) || null;
+      // mark_done: vem da pergunta do dia seguinte, que também a dá como realizada
       await pool.query(
-        'UPDATE appointments SET inspection_repairs = $1, inspection_report = $2, updated_at = NOW() WHERE id = $3',
-        [repairs, report, apptId]
+        `UPDATE appointments
+            SET inspection_repairs = $1, inspection_report = $2,
+                executed = CASE WHEN $4::boolean THEN TRUE ELSE executed END,
+                not_done_reason = CASE WHEN $4::boolean THEN NULL ELSE not_done_reason END,
+                updated_at = NOW()
+          WHERE id = $3`,
+        [repairs, report, apptId, !!body.mark_done]
       );
       return reply(200, { success: true, repairs, report });
+    }
+
+    // Vistoria não feita: motivo obrigatório e nova data (reagendamento)
+    if (event.httpMethod === 'POST' && body.action === 'not_done') {
+      const apptId = parseInt(body.appointment_id, 10);
+      const reason = String(body.reason || '').trim().slice(0, 300);
+      const newDate = String(body.new_date || '').slice(0, 10);
+      if (!apptId) return reply(400, { success: false, error: 'Indique o serviço' });
+      if (!reason) return reply(400, { success: false, error: 'Indique o motivo' });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate) || newDate < today) {
+        return reply(400, { success: false, error: 'Indique a nova data (hoje ou depois)' });
+      }
+      const { rows: found } = await pool.query('SELECT * FROM appointments WHERE id = $1', [apptId]);
+      const a = found[0];
+      if (!a) return reply(404, { success: false, error: 'Serviço não encontrado' });
+      const access = resolvePortalAccess(user, a.portal_id, { write: true });
+      if (access.error) return reply(access.status, { success: false, error: access.error });
+      const result = await withTransaction(async (db) => {
+        await db.query(
+          'UPDATE appointments SET executed = FALSE, not_done_reason = $1, updated_at = NOW() WHERE id = $2',
+          [reason, apptId]
+        );
+        const notes = [`Reagendada de ${dm(dateStr(a.date))} (${reason})`, a.notes].filter(Boolean).join(' — ');
+        const { rows } = await db.query(
+          `INSERT INTO appointments (
+             date, period, plate, car, service, locality, status, notes, address, phone,
+             client_name, portal_id, inspection_id, sortIndex, created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6, 'NE', $7, $8, $9, $10, $11, $12,
+             COALESCE((SELECT MAX(sortIndex) FROM appointments WHERE portal_id = $11 AND date = $1), 0) + 1,
+             NOW(), NOW()
+           ) RETURNING id, date::text AS date`,
+          [newDate, a.period, a.plate, a.car, a.service || 'VIST', a.locality, notes.slice(0, 2000), a.address,
+            a.phone, a.client_name, a.portal_id, a.inspection_id]
+        );
+        return rows[0];
+      });
+      return reply(200, { success: true, rescheduled: result });
+    }
+
+    // Vistorias passadas por confirmar: a partir do dia útil seguinte, ainda
+    // sem Realizado nem Não realizado (últimos 60 dias)
+    if (event.httpMethod === 'GET' && params.pending) {
+      const access = resolvePortalAccess(user, params.portal_id);
+      if (access.error) return reply(access.status, { success: false, error: access.error });
+      const { rows } = await pool.query(
+        `SELECT a.id, a.date::text AS date, a.period, a.inspection_id,
+                COALESCE(i.company, a.client_name, a.car) AS company, a.client_name, a.car, a.address
+           FROM appointments a
+           LEFT JOIN inspections i ON i.id = a.inspection_id
+          WHERE a.portal_id = $1
+            AND (a.inspection_id IS NOT NULL OR a.service = 'VIST')
+            AND a.date < $2 AND a.date >= ($2::date - 60)
+            AND a.executed IS NOT TRUE
+            AND NOT (a.executed IS FALSE AND a.not_done_reason IS NOT NULL)
+          ORDER BY a.date`,
+        [access.portalId, today]
+      );
+      return reply(200, { success: true, data: rows.filter((r) => askConfirmation(r.date, today)), today });
     }
 
     if (event.httpMethod === 'GET' && params.history) {

@@ -93,3 +93,15 @@ test('bimensal e trimestral: a mesma semana do mês, de 2 em 2 e de 3 em 3 meses
   assert.deepEqual(tri, ['2026-12-14', '2027-03-08', '2027-06-14', '2027-09-13', '2027-12-13']);
   assert.equal(parseInspectionInput({ company: 'X', frequency: 'trimestral', weekday: 1, start_date: '2026-12-10' }).value.frequency, 'trimestral');
 });
+
+test('a pergunta "foi feita?" aparece a partir do dia útil seguinte', () => {
+  const { nextWorkday, askConfirmation } = require('../netlify/lib/inspections');
+  // Quinta 10/12 → sexta 11/12; sexta 11/12 e sábado 12/12 → segunda 14/12
+  assert.equal(nextWorkday('2026-12-10'), '2026-12-11');
+  assert.equal(nextWorkday('2026-12-11'), '2026-12-14');
+  assert.equal(nextWorkday('2026-12-12'), '2026-12-14');
+  assert.equal(askConfirmation('2026-12-10', '2026-12-10'), false);
+  assert.equal(askConfirmation('2026-12-10', '2026-12-11'), true);
+  assert.equal(askConfirmation('2026-12-12', '2026-12-13'), false);
+  assert.equal(askConfirmation('2026-12-12', '2026-12-14'), true);
+});

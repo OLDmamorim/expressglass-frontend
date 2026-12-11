@@ -86,6 +86,20 @@ function firstOnWeekday(isoDate, weekday) {
   return addDays(isoDate, diff);
 }
 
+
+// Dia útil seguinte (segunda a sexta): a vistoria de sexta ou de sábado só
+// se pergunta na segunda.
+function nextWorkday(isoDate) {
+  let d = addDays(isoDate, 1);
+  while ([0, 6].includes(weekdayOf(d))) d = addDays(d, 1);
+  return d;
+}
+
+// Já se deve perguntar ao técnico se a vistoria desse dia foi feita?
+function askConfirmation(isoDate, today) {
+  return nextWorkday(isoDate) <= today;
+}
+
 // Ordem do dia no mês: 1.ª, 2.ª, 3.ª ou 4.ª (a 5.ª conta como 4.ª)
 function ordinalInMonth(isoDate) {
   return Math.min(4, Math.ceil(toDate(isoDate).getUTCDate() / 7));
@@ -267,4 +281,6 @@ module.exports = {
   lisbonToday,
   addDays,
   dateStr,
+  nextWorkday,
+  askConfirmation,
 };

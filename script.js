@@ -2615,6 +2615,13 @@ async function persistExecuted(id, executed) {
     return;
   }
   if (!executed) {
+    // Vistoria não feita: motivo e nova data obrigatórios (o servidor marca
+    // esta como não realizada e cria a vistoria na nova data)
+    if (codigoServico(cur?.service) === 'VIST' && window.vistorias?.askNotDone) {
+      const r = await window.vistorias.askNotDone(cur);
+      if (r) { fireNaoRealizadoEmojis(); await load(); }
+      return;
+    }
     openNotDoneModal(id);
     return;
   }

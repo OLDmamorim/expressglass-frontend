@@ -304,7 +304,8 @@
   }
 
   // ── Realizado numa vistoria: nº de reparações ──────────────────────────
-  function askRepairs(appt) {
+  // opts.markDone: vem da pergunta do dia seguinte e já a dá como realizada no servidor
+  function askRepairs(appt, opts = {}) {
     garantirEstilo();
     return new Promise((resolve) => {
       document.getElementById('vistoriaRealizada')?.remove();
@@ -344,7 +345,7 @@
         const btn = ov.querySelector('#vtRealOk');
         btn.disabled = true;
         try {
-          await api('POST', '', { action: 'visit', appointment_id: appt.id, repairs: n, report: ov.querySelector('#vtReport').value });
+          await api('POST', '', { action: 'visit', appointment_id: appt.id, repairs: n, report: ov.querySelector('#vtReport').value, mark_done: !!opts.markDone });
           appt.inspection_repairs = n;
           fechar(true);
         } catch (err) {
@@ -475,6 +476,141 @@
     }
   }
 
+  // ── Vistoria não feita: motivo e nova data obrigatórios ─────────────────
+  const MOTIVOS_NAO_FEITA = ['Empresa fechada', 'Contacto não disponível', 'Cliente pediu para adiar', 'Falta de tempo', 'Condições meteorológicas'];
+
+  function askNotDone(appt) {
+    garantirEstilo();
+    return new Promise((resolve) => {
+      document.getElementById('vistoriaNaoFeita')?.remove();
+      const ov = document.createElement('div');
+      ov.className = 'vt-overlay';
+      ov.id = 'vistoriaNaoFeita';
+      ov.style.zIndex = '10001';
+      const amanha = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+      ov.innerHTML = `
+        <div class="vt-modal" role="dialog" aria-label="Vistoria não feita" style="max-width:440px;">
+          <header style="border-top-color:#dc2626;"><h3>✗ Vistoria não feita</h3><button class="vt-close" aria-label="Fechar">×</button></header>
+          <form class="vt-body vt-form" id="vtNdForm">
+            <div class="vt-linha" style="margin-bottom:12px;"><strong>${esc(appt.company || appt.client_name || appt.car || '')}</strong> · ${esc(diaDaSemana(appt.date))} ${esc(dm(appt.date))}</div>
+            <div class="vt-field">
+              <label for="vtNdMotivo">Motivo *</label>
+              <select id="vtNdMotivo" required>
+                <option value="">— Escolher —</option>
+                ${MOTIVOS_NAO_FEITA.map((m) => `<option>${esc(m)}</option>`).join('')}
+                <option value="__outro__">Outro…</option>
+              </select>
+              <input id="vtNdOutro" placeholder="Descreva o motivo" style="display:none;margin-top:6px;">
+            </div>
+            <div class="vt-field">
+              <label for="vtNdData">Nova data da vistoria *</label>
+              <input type="date" id="vtNdData" required min="${todayISO()}" value="">
+              <div class="vt-hint">Obrigatório: a vistoria fica marcada nesse dia na agenda. Sugestão: ${esc(diaDaSemana(amanha))} ${esc(dm(amanha))}.</div>
+            </div>
+            <div class="vt-foot">
+              <button type="button" class="vt-btn ghost" id="vtNdCancel">Voltar</button>
+              <button type="submit" class="vt-btn primary" style="background:#dc2626;" id="vtNdOk">Gravar e reagendar</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(ov);
+      const fechar = (val) => { ov.remove(); resolve(val); };
+      ov.querySelector('.vt-close').onclick = () => fechar(false);
+      ov.querySelector('#vtNdCancel').onclick = () => fechar(false);
+      const sel = ov.querySelector('#vtNdMotivo');
+      const outro = ov.querySelector('#vtNdOutro');
+      sel.onchange = () => { outro.style.display = sel.value === '__outro__' ? '' : 'none'; outro.required = sel.value === '__outro__'; };
+      sel.focus();
+      ov.querySelector('#vtNdForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const reason = sel.value === '__outro__' ? outro.value.trim() : sel.value;
+        const newDate = ov.querySelector('#vtNdData').value;
+        if (!reason) { (sel.value === '__outro__' ? outro : sel).focus(); return; }
+        if (!newDate || newDate < todayISO()) { ov.querySelector('#vtNdData').focus(); toast('Escolha a nova data (hoje ou depois)', 'error'); return; }
+        const btn = ov.querySelector('#vtNdOk');
+        btn.disabled = true;
+        try {
+          const r = await api('POST', '', { action: 'not_done', appointment_id: appt.id, reason, new_date: newDate });
+          toast(`Vistoria reagendada para ${diaDaSemana(newDate)} ${dm(newDate)}`, 'success');
+          fechar(r.rescheduled || true);
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      };
+    });
+  }
+
+  // ── No dia útil seguinte: "A vistoria foi feita?" ──────────────────────
+  // Aparece às equipas (não a admin, coordenadores nem comerciais) para cada
+  // vistoria passada ainda sem Realizado / Não realizado. Não se fecha sem
+  // responder: Sim → nº de reparações; Não → motivo e nova data.
+  const GESTAO = ['admin', 'coordenador', 'comercial', 'pesados_coord'];
+  let aPerguntar = false;
+  let ultimaVerificacao = 0;
+
+  function perguntaFeita(appt) {
+    garantirEstilo();
+    return new Promise((resolve) => {
+      const ov = document.createElement('div');
+      ov.className = 'vt-overlay';
+      ov.id = 'vistoriaPergunta';
+      ov.innerHTML = `
+        <div class="vt-modal" role="dialog" aria-label="A vistoria foi feita?" style="max-width:420px;">
+          <header><h3>🔍 A vistoria foi feita?</h3></header>
+          <div class="vt-body">
+            <div style="font-size:16px;font-weight:800;color:#0b2d64;">${esc(appt.company || '')}</div>
+            <div class="vt-linha" style="margin:2px 0 4px;">${esc(diaDaSemana(appt.date))} ${esc(dm(appt.date))} · ${esc(appt.period || '')}</div>
+            ${appt.address ? `<div class="vt-linha">📍 ${esc(appt.address)}</div>` : ''}
+            <p style="font-size:13px;color:#475569;margin:12px 0 14px;">Esta vistoria ainda não foi dada como realizada. Foi feita?</p>
+            <div style="display:flex;gap:8px;">
+              <button class="vt-btn" id="vtPNao" style="flex:1;background:#fee2e2;color:#b91c1c;padding:12px;">✗ Não</button>
+              <button class="vt-btn primary" id="vtPSim" style="flex:1;background:#059669;padding:12px;">✓ Sim, foi feita</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(ov);
+      const responder = async (sim) => {
+        ov.style.display = 'none';
+        const ok = sim
+          ? await askRepairs({ ...appt, client_name: appt.company }, { markDone: true })
+          : await askNotDone(appt);
+        if (ok) { ov.remove(); resolve(true); } else { ov.style.display = ''; }
+      };
+      ov.querySelector('#vtPSim').onclick = () => responder(true);
+      ov.querySelector('#vtPNao').onclick = () => responder(false);
+    });
+  }
+
+  async function verificarPendentes() {
+    const r = role();
+    if (!r || GESTAO.includes(r) || aPerguntar || !token()) return;
+    const tipo = window.portalConfig?.portalType || user()?.portal?.portalType || 'sm';
+    if (tipo !== 'sm') return;
+    const pid = window.activePortalId || user()?.portal?.id || user()?.portalId;
+    if (!pid) return;
+    ultimaVerificacao = Date.now();
+    let pendentes = [];
+    try {
+      pendentes = (await api('GET', `?pending=1&portal_id=${encodeURIComponent(pid)}`)).data || [];
+    } catch (_e) { return; }
+    if (!pendentes.length) return;
+    aPerguntar = true;
+    try {
+      for (const p of pendentes) await perguntaFeita(p);
+      refreshAgenda();
+    } finally {
+      aPerguntar = false;
+    }
+  }
+
+  // Ao abrir a agenda (dá tempo ao portal para carregar) e quando se volta
+  // à página depois de mais de uma hora
+  window.addEventListener('load', () => setTimeout(verificarPendentes, 4000));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - ultimaVerificacao > 3600000) verificarPendentes();
+  });
+
   // Botão do menu: admin, coordenadores e as equipas SM (não comerciais)
   document.addEventListener('DOMContentLoaded', () => {
     const btn = document.getElementById('btnVistoriasDesk');
@@ -484,5 +620,5 @@
     if (r === 'admin' || r === 'coordenador' || (r && r !== 'comercial' && tipo === 'sm')) btn.style.display = '';
   });
 
-  window.vistorias = { open, askRepairs, _resumoHistorico: resumoHistorico };
+  window.vistorias = { open, askRepairs, askNotDone, verificarPendentes, _resumoHistorico: resumoHistorico };
 })();
