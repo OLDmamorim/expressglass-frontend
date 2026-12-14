@@ -3273,17 +3273,37 @@
       const r = await _ensureReturnPhotos(id);
       const photos = _parsePhotos(r.damage_photos);
       const label = r.label_photo
-        ? `<img src="data:image/jpeg;base64,${r.label_photo}" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid #0f172a;cursor:pointer;" onclick="window.open('data:image/jpeg;base64,${r.label_photo}','_blank')">`
+        ? `<img src="data:image/jpeg;base64,${r.label_photo}" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid #0f172a;cursor:pointer;" onclick="window._grOpenPhoto(${r.id}, -1)">`
         : '';
       box.innerHTML = (label || photos.length)
         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${label}` +
-          photos.map(b64 => `<img src="data:image/jpeg;base64,${b64}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:2px solid #dc2626;cursor:pointer;" onclick="window.open('data:image/jpeg;base64,${b64}','_blank')">`).join('') +
+          photos.map((b64, i) => `<img src="data:image/jpeg;base64,${b64}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:2px solid #dc2626;cursor:pointer;" onclick="window._grOpenPhoto(${r.id}, ${i})">`).join('') +
           `</div>`
         : '<span style="font-size:12px;color:#64748b;">Sem fotografias.</span>';
     } catch (e) {
       box.innerHTML = `<span style="font-size:12px;color:#dc2626;">Erro ao carregar fotografias: ${_grEscapeHtml(e.message)}</span>`;
     }
   }
+
+  // Abre uma fotografia num separador novo. O Chrome não deixa abrir links
+  // data: no topo (mostra uma página em branco), por isso passa por um blob.
+  // index -1 = fotografia da etiqueta.
+  window._grOpenPhoto = function (id, index) {
+    const r = window._grReturnItemsMap?.[id];
+    if (!r) return;
+    const b64 = index < 0 ? r.label_photo : _parsePhotos(r.damage_photos)[index];
+    if (!b64) return;
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      alert('Não foi possível abrir a fotografia: ' + e.message);
+    }
+  };
 
   function _parsePhotos(raw) {
     if (Array.isArray(raw)) return raw;
@@ -3365,7 +3385,6 @@
   async function _reportAxial(id) {
     const r = window._grReturnItemsMap?.[id];
     if (!r) return;
-    const photos = _parsePhotos(r.damage_photos);
     const eurocode = (r.eurocode || 'eurocode').toUpperCase();
     const order    = r.order_ref     || '(nº encomenda)';
     const carrier  = r.carrier_guide || null;
@@ -3390,7 +3409,16 @@
     const subject = plate ? `Devolução - ${plate}` : 'Devolução - ';
     window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\r\n'))}`, '_blank');
 
-    // Download damage photos so coordinator can attach them
+    // Descarrega as fotografias do dano para anexar ao email. Já não vêm na
+    // listagem: vão-se buscar ao servidor (o email abre antes, ainda no clique,
+    // para o browser não o bloquear).
+    let photos = [];
+    try {
+      await _ensureReturnPhotos(id);
+      photos = _parsePhotos(r.damage_photos);
+    } catch (e) {
+      alert('Não foi possível descarregar as fotografias: ' + e.message);
+    }
     photos.forEach((b64, i) => {
       setTimeout(() => {
         const a = document.createElement('a');
