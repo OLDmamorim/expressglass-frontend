@@ -81,7 +81,9 @@ async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) 
       INSERT INTO mycar_services
         (matricula, car, descricao, eurocode, n_obra, status, email_received_at, created_at, updated_at,
          origem, appt_id, realizado_at, realizado_appt_id, historico)
-      SELECT REGEXP_REPLACE(${PLATE_SQL('a.plate')}, '^([A-Z0-9]{2})([A-Z0-9]{2})([A-Z0-9]{2})$', '\\1-\\2-\\3'),
+      SELECT CASE WHEN ${PLATE_SQL('a.plate')} ~ '^[A-Z0-9]{6}$'
+                  THEN REGEXP_REPLACE(${PLATE_SQL('a.plate')}, '^([A-Z0-9]{2})([A-Z0-9]{2})([A-Z0-9]{2})$', '\\1-\\2-\\3')
+                  ELSE LEFT(UPPER(TRIM(a.plate::text)), 20) END,
              NULLIF(a.car::text, ''),
              ${SERVICE_LABEL_SQL},
              ${EUROCODE_SQL},
@@ -96,7 +98,10 @@ async function importMycarFromAgenda(db, { force = false, apptId = null } = {}) 
                COALESCE(', FS ' || NULLIF(a.n_obra::text, ''), '') || ')'
         FROM appointments a
        WHERE ${MYCAR_CLIENT_SQL}
-         AND ${PLATE_SQL('a.plate')} ~ '^[A-Z0-9]{6}$'
+         -- Matrículas portuguesas (6) e também as outras, como "A-002959":
+         -- de 5 a 10 caracteres, com pelo menos um algarismo
+         AND ${PLATE_SQL('a.plate')} ~ '^[A-Z0-9]{5,10}$'
+         AND ${PLATE_SQL('a.plate')} ~ '[0-9]'
          AND COALESCE(a.created_at::timestamp, a.updated_at::timestamp) >= NOW() - INTERVAL '120 days'
          ${apptId ? 'AND a.id = $1' : ''}
          AND NOT EXISTS (

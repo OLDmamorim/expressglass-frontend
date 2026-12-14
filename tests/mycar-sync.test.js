@@ -65,11 +65,14 @@ test('realizado na agenda sem nada em aberto no mural: cria o serviço Mycar abe
   assert.equal(n, 1);
   const insert = calls.find(c => /INSERT INTO mycar_services/.test(c.sql));
   assert.ok(insert, 'cria a entrada no mural');
-  assert.match(insert.sql, /client_name::text ~\* 'my\s\*car'/); // só agendamentos da Mycar
+  assert.match(insert.sql, /client_name::text ~\* 'my\\s\*car'/); // só agendamentos da Mycar
   assert.match(insert.sql, /AND a\.id = \$1/);
   assert.deepEqual(insert.params, [77]);
   // O extra pode trazer o histórico todo: só o eurocode, cortado ao tamanho da coluna
   assert.doesNotMatch(insert.sql, /NULLIF\(a\.extra::text, ''\),/);
   assert.match(insert.sql, /"eurocode"/);
   assert.match(insert.sql, /, 100\)/);
+  // Matrículas fora do formato português (A-002959) também entram
+  assert.match(insert.sql, /\{5,10\}/);
+  assert.doesNotMatch(insert.sql, /AND REGEXP_REPLACE\(UPPER\(a\.plate\), '\[\^A-Z0-9\]', '', 'g'\) ~ '\^\[A-Z0-9\]\{6\}\$'/);
 });
