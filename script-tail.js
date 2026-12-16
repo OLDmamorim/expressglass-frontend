@@ -144,7 +144,7 @@ const telBtn = phone ? `
         <span class="m-status-dot m-dot-ne"></span>
         ${_mIsClaim ? 'Não resolvida' : 'N. Realizado'}
       </button>
-      <button class="m-status-btn ${isRealizado ? 'm-status-active-st' : ''}" data-exec="true" data-id="${a.id}">
+      <button class="m-status-btn ${isRealizado ? 'm-status-active-st' : ''}" data-exec="true" data-id="${a.id}"${window.realizadoBloqueadoRV && window.realizadoBloqueadoRV(a) ? ` disabled title="${window.RV_BLOQUEIO_MSG || ''}" style="opacity:.4;cursor:not-allowed;"` : ''}>
         <span class="m-status-dot m-dot-st"></span>
         ${_mIsClaim ? 'Reclamação resolvida' : 'Realizado'}
       </button>

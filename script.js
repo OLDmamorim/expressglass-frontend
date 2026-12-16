@@ -1118,6 +1118,23 @@ function agendamentoTiraVidro(a) {
 window.servicoTiraVidro = servicoTiraVidro;
 window.agendamentoTiraVidro = agendamentoTiraVidro;
 
+// Um agendamento só de Retirar Vidro (RV) não se dá como Realizado direto:
+// primeiro marca-se Vidro Retirado. Até lá o botão Realizado fica bloqueado
+// (o Realizado depois disso é a colocagem). Um já realizado pode desfazer-se.
+function realizadoBloqueadoRV(a) {
+  if (!a || a.glass_removed || a.executed === true) return false;
+  let lista = [];
+  try {
+    if (typeof getAllServices === 'function') lista = getAllServices(a) || [];
+  } catch (e) { lista = []; }
+  if (!lista.length) lista = [{ service: a.service }];
+  return lista.length > 0 && lista.every(s => codigoServico(s && s.service) === 'RV');
+}
+window.realizadoBloqueadoRV = realizadoBloqueadoRV;
+// Vai também para um atributo title: sem aspas retas.
+const RV_BLOQUEIO_MSG = 'Retirar Vidro: marque primeiro «Vidro Retirado». O Realizado só fica disponível depois.';
+window.RV_BLOQUEIO_MSG = RV_BLOQUEIO_MSG;
+
 // Estado do vidro para efeitos de semáforo/cor do cartão.
 // Sem peça não há nada por que esperar: conta como pronto (verde), nunca
 // como "não encomendado" (vermelho) — até porque os checkboxes NE/VE/ST
@@ -2614,6 +2631,11 @@ async function persistExecuted(id, executed) {
     await _doSaveExecuted(id, null, null);
     return;
   }
+  // RV sem Vidro Retirado: o Realizado está bloqueado (mesmo que o clique chegue)
+  if (executed === true && realizadoBloqueadoRV(cur)) {
+    showToast(RV_BLOQUEIO_MSG, 'error');
+    return;
+  }
   if (!executed) {
     // Vistoria não feita: motivo e nova data obrigatórios (o servidor marca
     // esta como não realizada e cria a vistoria na nova data)
@@ -3376,7 +3398,7 @@ function buildDesktopCard(a){
   const execBadge = (canExecDesk && !isPreAgendado && a.date) ? `
     <div class="dc-exec-row" data-id="${a.id}">
       <button class="dc-exec-btn ${a.executed === false && a.not_done_reason ? 'dc-exec-ne' : ''}" data-exec="false" data-id="${a.id}">${_isClaim ? '✗ Não resolvida' : '✗ N. Realizado'}</button>
-      <button class="dc-exec-btn ${a.executed === true ? 'dc-exec-st' : ''}" data-exec="true" data-id="${a.id}">${_isClaim ? '✓ Reclamação resolvida' : '✓ Realizado'}</button>
+      <button class="dc-exec-btn ${a.executed === true ? 'dc-exec-st' : ''}" data-exec="true" data-id="${a.id}"${realizadoBloqueadoRV(a) ? ` disabled title="${RV_BLOQUEIO_MSG}" style="opacity:.4;cursor:not-allowed;"` : ''}>${_isClaim ? '✓ Reclamação resolvida' : '✓ Realizado'}</button>
     </div>${motivoDesktop}` : '';
 
   // Dias aberto (desde createdAt). Numa reclamação contam desde que foi
