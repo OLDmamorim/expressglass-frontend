@@ -2,6 +2,7 @@
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const { ensureAccountSchema } = require('../lib/account-access');
+const { isOrcamento, todasAsAgendas } = require('../lib/orcamento');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -89,6 +90,9 @@ exports.handler = async (event) => {
         portalType: p.portal_type || 'sm',
         vehiclePlate: p.vehicle_plate || null
       }));
+    } else if (isOrcamento(user)) {
+      // Orçamento: todas as agendas
+      multiPortals = await todasAsAgendas(pool);
     }
 
     const userData = {
@@ -108,7 +112,7 @@ exports.handler = async (event) => {
     };
 
     // Adicionar lista de portais para coordenador e comercial
-    if ((user.role === 'coordenador' || user.role === 'comercial') && multiPortals.length > 0) {
+    if ((user.role === 'coordenador' || user.role === 'comercial' || isOrcamento(user)) && multiPortals.length > 0) {
       userData.portals = multiPortals;
     }
 

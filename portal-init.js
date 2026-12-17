@@ -131,7 +131,9 @@
   }
 
   // === COORDENADOR: guardar lista de portais e montar switcher ===
-  if (user.role === 'coordenador' && user.portals && user.portals.length > 0) {
+  // O Orçamento vê todas as agendas (lista vinda do login), como um
+  // coordenador de todas, sem agendas de consulta.
+  if ((user.role === 'coordenador' || user.role === 'orcamento') && user.portals && user.portals.length > 0) {
     // Portais próprios (editáveis) + portais de consulta (só leitura).
     const ownPortals = user.portals.map(p => Object.assign({}, p, { _readonly: false }));
     const consultOnly = (user.consultablePortals || [])
@@ -160,7 +162,7 @@
 
   // Controlo de visibilidade por role
   const role = user.role;
-  const canEdit = role === 'admin' || role === 'coordenador';
+  const canEdit = role === 'admin' || role === 'coordenador' || role === 'orcamento';
 
   const addMobileBtn  = document.getElementById('addServiceMobile');
   const routeBtn      = document.getElementById('calculateRoutes');

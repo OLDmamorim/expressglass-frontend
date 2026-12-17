@@ -20,7 +20,7 @@ const pool = new Pool({
 
 const JWT_SECRET = process.env.JWT_SECRET;
 // 'cliente' = acesso de cliente (Mycar), só em /cliente.html, sem portal
-const VALID_ROLES = new Set(['admin', 'user', 'coordenador', 'comercial', 'cliente']);
+const VALID_ROLES = new Set(['admin', 'user', 'coordenador', 'comercial', 'cliente', 'orcamento']);
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -349,7 +349,7 @@ exports.handler = async event => {
       const coordinatedPortalIds = role === 'comercial'
         ? portalIds(data.assigned_portal_ids || data.portal_ids)
         : portalIds(data.portal_ids);
-      const primaryPortalId = role === 'admin' || role === 'cliente'
+      const primaryPortalId = role === 'admin' || role === 'cliente' || role === 'orcamento'
         ? null
         : role === 'user'
           ? Number(data.portal_id)
@@ -531,7 +531,7 @@ exports.handler = async event => {
         add('account_status', 'active');
         updates.push('password_set_at = NOW()');
       }
-      if (data.role === 'admin' || data.role === 'cliente') {
+      if (data.role === 'admin' || data.role === 'cliente' || data.role === 'orcamento') {
         add('portal_id', null);
       } else if (data.portal_id !== undefined) {
         add('portal_id', Number(data.portal_id) || null);

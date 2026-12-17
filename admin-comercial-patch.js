@@ -138,7 +138,8 @@
       if (comGroup) comGroup.style.display = 'block';
       populateComercialPortalCheckboxes();
       if (tgGroup) tgGroup.style.display = 'block';
-    } else if (role !== 'admin') {
+    } else if (role !== 'admin' && role !== 'orcamento') {
+      // (o Orçamento tem todas as agendas: não escolhe portal)
       if (portalGroup)  portalGroup.style.display = 'block';
       if (portalSelect) portalSelect.required     = true;
     }

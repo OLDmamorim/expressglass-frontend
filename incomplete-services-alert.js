@@ -178,7 +178,7 @@
   }
 
   // Management roles that should NOT see this alert
-  const SKIP_ROLES = new Set(['admin', 'coordenador', 'coordinator', 'comercial', 'pesados_coord']);
+  const SKIP_ROLES = new Set(['admin', 'coordenador', 'coordinator', 'comercial', 'pesados_coord', 'orcamento']);
 
   async function check() {
     // Respeita o visto "Receber popups de aviso" do perfil

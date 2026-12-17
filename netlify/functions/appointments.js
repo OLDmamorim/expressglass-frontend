@@ -208,6 +208,12 @@ exports.handler = async (event) => {
     await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS claim_ref TEXT`);
   } catch(migErr) { console.warn('Migration claim_ref warning:', migErr.message); }
 
+  // Quem criou o agendamento (os do perfil Orçamento ficam marcados no cartão)
+  try {
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS created_by_user TEXT`);
+    await pool.query(`ALTER TABLE appointments ADD COLUMN IF NOT EXISTS created_by_role VARCHAR(20)`);
+  } catch(migErr) { console.warn('Migration created_by warning:', migErr.message); }
+
   // Reclamação em qualquer tipo de serviço. claim NULL = deteção automática
   // (serviço RECL ou "RECLAMAÇÃO" no texto); TRUE/FALSE = marcado à mão.
   try {
@@ -288,7 +294,7 @@ exports.handler = async (event) => {
         ? parseInt(params.portal_id)
         : (() => { try { return JSON.parse(event.body || '{}')._portalId; } catch(e) { return null; } })();
       if (reqId) portalId = reqId;
-    } else if (user.role === 'coordenador' || user.role === 'coordinator' || user.role === 'comercial') {
+    } else if (user.role === 'coordenador' || user.role === 'coordinator' || user.role === 'comercial' || user.role === 'orcamento') {
       let requestedId = params.portal_id ? parseInt(params.portal_id) : null;
       if (!requestedId && event.body) {
         try { requestedId = JSON.parse(event.body)._portalId; } catch(e) { console.warn('appointments _portalId parse warning:', e.message); }
@@ -466,7 +472,7 @@ exports.handler = async (event) => {
                  a.claim, a.claim_reason, a.claim_at, a.claim_resolved_at,
                  a.order_ref, a.glass_eurocode, a.reception_ref, a.reception_date,
                  a.comp_sales_desc, a.comp_sales_nif, a.comp_sales_name, a.comp_sales_faturado,
-                 a.created_at, a.updated_at, a.not_done_at, a.portal_id,
+                 a.created_at, a.updated_at, a.not_done_at, a.portal_id, a.created_by_user, a.created_by_role,
                  p.name AS portal_name
           FROM appointments a
           LEFT JOIN portals p ON p.id = a.portal_id
@@ -510,7 +516,7 @@ exports.handler = async (event) => {
                  a.claim, a.claim_reason, a.claim_at, a.claim_resolved_at,
                a.order_ref, a.glass_eurocode, a.reception_ref, a.reception_date,
                a.comp_sales_desc, a.comp_sales_nif, a.comp_sales_name, a.comp_sales_faturado,
-               a.created_at, a.updated_at, a.not_done_at, a.portal_id,
+               a.created_at, a.updated_at, a.not_done_at, a.portal_id, a.created_by_user, a.created_by_role,
                p.name AS portal_name
         FROM appointments a
         LEFT JOIN portals p ON p.id = a.portal_id
@@ -578,9 +584,9 @@ exports.handler = async (event) => {
           glass_removed_date, custom_service_time, foreign_plate, extra_services, n_obra,
           order_ref, glass_eurocode, portal_id, created_at, updated_at,
           comp_sales_desc, comp_sales_nif, comp_sales_name, comp_sales_faturado, claim_ref,
-          claim, claim_reason, claim_at
+          claim, claim_reason, claim_at, created_by_user, created_by_role
         ) VALUES (
-          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44
+          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46
         ) RETURNING *
       `;
       // Nunca gravar o JSON interno (eurocode/photo_url/history) no campo notas
@@ -624,7 +630,10 @@ exports.handler = async (event) => {
         typeof data.claim === 'boolean' ? data.claim : null,
         (data.claim === true || data.service === 'RECL') ? (data.claim_reason || null) : null,
         // Os dias em aberto de uma reclamação contam a partir daqui, não da FS original
-        (data.claim === true || data.service === 'RECL') ? new Date().toISOString() : null
+        (data.claim === true || data.service === 'RECL') ? new Date().toISOString() : null,
+        // Quem criou: vem sempre da sessão, nunca do pedido
+        user.username ? String(user.username).slice(0, 100) : null,
+        user.role ? String(user.role).slice(0, 20) : null
       ];
       const { rows } = await pool.query(q, v);
       await auditLog({
@@ -649,7 +658,7 @@ exports.handler = async (event) => {
       // Ler valores atuais para preservar executed e not_done_reason
       // Admin e coordenadores: procurar por id primeiro, depois verificar autorização
       const isAdmin = user.role === 'admin';
-      const isCoord = user.role === 'coordinator' || user.role === 'coordenador';
+      const isCoord = user.role === 'coordinator' || user.role === 'coordenador' || user.role === 'orcamento';
       // Linha completa: além dos campos preservados, serve de base ao diff do
       // histórico (ver diffHistorico mais abaixo).
       const checkResult = await pool.query(

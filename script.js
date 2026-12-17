@@ -1131,6 +1131,32 @@ function realizadoBloqueadoRV(a) {
   return lista.length > 0 && lista.every(s => codigoServico(s && s.service) === 'RV');
 }
 window.realizadoBloqueadoRV = realizadoBloqueadoRV;
+
+// Agendamentos marcados pelo perfil Orçamento: aro roxo tracejado à volta do
+// cartão e uma etiqueta com o nome de quem marcou.
+function _orcEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function criadoPorOrcamento(a) {
+  return !!a && a.created_by_role === 'orcamento';
+}
+function etiquetaOrcamento(a) {
+  if (!criadoPorOrcamento(a)) return '';
+  const nome = a.created_by_user ? ' · ' + _orcEsc(String(a.created_by_user).toUpperCase()) : '';
+  return `<span class="orc-badge" title="Marcado pelo Orçamento${a.created_by_user ? ' (' + _orcEsc(a.created_by_user) + ')' : ''}">📝 ORÇAMENTO${nome}</span>`;
+}
+window.criadoPorOrcamento = criadoPorOrcamento;
+window.etiquetaOrcamento = etiquetaOrcamento;
+(function () {
+  if (document.getElementById('orcStyle')) return;
+  const st = document.createElement('style');
+  st.id = 'orcStyle';
+  st.textContent =
+    '.appointment.orc-card{outline:3px dashed #7c3aed;outline-offset:2px;}' +
+    '.orc-badge{display:inline-flex;align-items:center;gap:4px;background:#7c3aed !important;color:#fff !important;-webkit-text-fill-color:#fff;' +
+    'font-size:11px;font-weight:800;letter-spacing:.3px;padding:2px 8px;border-radius:10px;margin:2px 0;}';
+  document.head.appendChild(st);
+})();
 // Vai também para um atributo title: sem aspas retas.
 const RV_BLOQUEIO_MSG = 'Retirar Vidro: marque primeiro «Vidro Retirado». O Realizado só fica disponível depois.';
 window.RV_BLOQUEIO_MSG = RV_BLOQUEIO_MSG;
@@ -3436,7 +3462,7 @@ function buildDesktopCard(a){
   }
 
   return `
-    <div class="appointment desk-card${needsLoc}${barraPisca}${isPreAgendado ? ' pre-agendado' : ''}" data-id="${a.id}" draggable="true"
+    <div class="appointment desk-card${needsLoc}${barraPisca}${isPreAgendado ? ' pre-agendado' : ''}${criadoPorOrcamento(a) ? ' orc-card' : ''}" data-id="${a.id}" draggable="true"
          data-locality="${a.locality||''}" data-loccolor="${base}"
          style="--c1:${g.c1}; --c2:${g.c2}; --tc:${textColor}; ${bar} ${glassRemovedBorderStyle}">
       <div class="dc-title"><span class="dc-title-text">${plate}</span></div>
@@ -3451,6 +3477,7 @@ function buildDesktopCard(a){
         ${a.first_of_day ? '<span class="dc-calib-badge" style="background:#f59e0b;color:#fff;">⭐ 1.º SERVIÇO</span>' : ''}
         ${a.second_of_day ? '<span class="dc-calib-badge" style="background:#f97316;color:#fff;">⭐ 2.º SERVIÇO</span>' : ''}
         ${a.commercial_user_id ? '<span class="dc-calib-badge" style="background:#7c3aed !important;color:#fff !important;animation:blink 1.5s infinite;">🤝 COMERCIAL</span>' : ''}
+        ${etiquetaOrcamento(a)}
         ${car ? `<span class="dc-car">${car}</span>` : ''}
       </div>
       ${bannerVerificarRepPB(a)}

@@ -187,7 +187,7 @@ const telBtn = phone ? `
   }
 
   const userRole = window.authClient?.getUser?.()?.role || '';
-  const canEdit = userRole === 'admin' || userRole === 'coordenador';
+  const canEdit = userRole === 'admin' || userRole === 'coordenador' || userRole === 'orcamento';
   const editBtn = canEdit ? `
     <button onclick="editAppointment('${a.id}')" class="icon-btn" title="Editar"
       style="position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,0.25);border:none;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:10;">
@@ -198,7 +198,7 @@ const telBtn = phone ? `
     </button>` : '';
 
   return `
-    <div class="appointment m-card${preAgendadoM ? ' pre-agendado' : ''}" data-id="${a.id}"
+    <div class="appointment m-card${preAgendadoM ? ' pre-agendado' : ''}${window.criadoPorOrcamento && window.criadoPorOrcamento(a) ? ' orc-card' : ''}" data-id="${a.id}"
          style="--c1:${g.c1}; --c2:${g.c2}; --tc:${textColor}; position:relative; ${mGlassRemovedBorderStyle}">
       ${editBtn}
       <div class="map-icons">
@@ -212,6 +212,7 @@ const telBtn = phone ? `
         ${chips ? `<div class="m-chips" data-ms-patched="1">${chips}</div>` : ''}
         ${window.bannerVerificarRepPB ? window.bannerVerificarRepPB(a) : ''}
         ${a.commercial_user_id ? `<div style="display:inline-block;background:#7c3aed !important;color:#fff !important;font-size:11px;font-weight:800;padding:3px 10px;border-radius:12px;margin-bottom:4px;animation:blink 1.5s infinite;">🤝 COMERCIAL</div>` : ''}
+        ${window.etiquetaOrcamento ? window.etiquetaOrcamento(a) : ''}
         ${notes}
         ${damageRow}
         ${isRecalibra ? '' : compSalesBadge + stockSlot}

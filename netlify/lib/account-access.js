@@ -101,14 +101,14 @@ async function runSchema(pool) {
       IF EXISTS (SELECT 1 FROM pg_constraint
                   WHERE conrelid = 'users'::regclass AND contype = 'c'
                     AND pg_get_constraintdef(oid) ILIKE '%role%'
-                    AND pg_get_constraintdef(oid) NOT ILIKE '%cliente%') THEN
+                    AND pg_get_constraintdef(oid) NOT ILIKE '%orcamento%') THEN
         FOR c IN SELECT conname FROM pg_constraint
                   WHERE conrelid = 'users'::regclass AND contype = 'c'
                     AND pg_get_constraintdef(oid) ILIKE '%role%' LOOP
           EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', c.conname);
         END LOOP;
         ALTER TABLE users ADD CONSTRAINT users_role_check
-          CHECK (role IN ('admin', 'user', 'coordenador', 'comercial', 'cliente')) NOT VALID;
+          CHECK (role IN ('admin', 'user', 'coordenador', 'comercial', 'cliente', 'pesados_coord', 'coordinator', 'orcamento')) NOT VALID;
       END IF;
     END $$;
   `).catch(error => console.error('[account-access] role check', error.message));

@@ -3,6 +3,7 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { ensureAccountSchema } = require('../lib/account-access');
+const { isOrcamento, todasAsAgendas } = require('../lib/orcamento');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -205,6 +206,10 @@ exports.handler = async (event) => {
       }));
 
       tokenPayload.portalIds = multiPortals.map(p => p.id);
+    } else if (isOrcamento(user)) {
+      // Orçamento: todas as agendas (para marcar serviços em qualquer uma)
+      multiPortals = await todasAsAgendas(pool);
+      tokenPayload.portalIds = multiPortals.map(p => p.id);
     }
 
     // Coordenador: buscar portais DE CONSULTA (read-only)
@@ -251,7 +256,7 @@ exports.handler = async (event) => {
       } : (multiPortals.length > 0 ? multiPortals[0] : null)
     };
 
-    if ((user.role === 'coordenador' || user.role === 'comercial') && multiPortals.length > 0) {
+    if ((user.role === 'coordenador' || user.role === 'comercial' || isOrcamento(user)) && multiPortals.length > 0) {
       userData.portals = multiPortals;
     }
 

@@ -576,7 +576,7 @@
   // Aparece às equipas (não a admin, coordenadores nem comerciais) para cada
   // vistoria passada ainda sem Realizado / Não realizado. Não se fecha sem
   // responder: Sim → nº de reparações; Não → motivo e nova data.
-  const GESTAO = ['admin', 'coordenador', 'comercial', 'pesados_coord'];
+  const GESTAO = ['admin', 'coordenador', 'comercial', 'pesados_coord', 'orcamento'];
   let aPerguntar = false;
   let ultimaVerificacao = 0;
 
@@ -648,7 +648,7 @@
     if (!btn) return;
     const r = role();
     const tipo = window.portalConfig?.portalType || user()?.portal?.portalType || 'sm';
-    if (r === 'admin' || r === 'coordenador' || (r && r !== 'comercial' && tipo === 'sm')) btn.style.display = '';
+    if (r === 'admin' || r === 'coordenador' || (r && r !== 'comercial' && r !== 'orcamento' && tipo === 'sm')) btn.style.display = '';
   });
 
   window.vistorias = { open, askRepairs, askNotDone, verificarPendentes, _resumoHistorico: resumoHistorico };

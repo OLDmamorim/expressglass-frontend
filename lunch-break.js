@@ -76,7 +76,7 @@
   }
   function canConfirm(iso) {
     const role = user()?.role;
-    return role !== 'comercial' && iso <= todayISO();
+    return role !== 'comercial' && role !== 'orcamento' && iso <= todayISO();
   }
   async function api(path, options = {}) {
     const res = await fetch(API + path, {
