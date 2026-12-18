@@ -47,6 +47,10 @@ test('os assuntos novos das N.E. (27/11/2026) também são notas, não pedidos',
   assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: NE´s' })), true);
   assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: NE' })), true);
   assert.equal(isNotaEncomendaEmail(email({ subject: 'RE: FW: NES' })), true);
+  // 17/12/2026: "FW: ENVIO NES" (sem o "de")
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: ENVIO NES' })), true);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'Envio NE´s' })), true);
+  assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: Envio de fotos' })), false);
   assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: Nelson' })), false);
   // Pedidos normais da MyCar continuam a ser pedidos
   assert.equal(isNotaEncomendaEmail(email({ subject: 'FW: BI-72-QD | VSSZZZKJXRR117597 | WIP: 25824' })), false);

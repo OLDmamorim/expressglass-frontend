@@ -16,7 +16,8 @@ const MYCAR_DOMAINS = ['@mycarcenter.pt', '@mycar.pt', '@grupojap.pt'];
 // E desde 27/11/2026 também "NES DATA DE SERVIÇO 26/11/2026" e "NE 27/11"
 // (sem isto, cada linha da tabela virava um serviço novo — duplicados).
 // E desde 04/12/2026 só "FW: NE´s" ou "FW: NE" (o assunto todo é só isso).
-const SUBJECT_RX = /notas?\s+de\s+encomenda|envio\s+de\s+n\.?\s*e\.?\s*[´'`’]?\s*s\b|(?:^|[\s:])n\.?\s*e\.?\s*[´'`’]?\s*s?\s+(?:data\s+de\s+servi|\d{1,2}\s*\/\s*\d{1,2}\b)|^\s*(?:(?:fw|fwd|re|enc|res|tr)\s*:\s*)*n\.?\s*e\.?\s*[´'`’]?\s*s?\s*[.!:-]*\s*$/i;
+// E desde 17/12/2026 "FW: ENVIO NES" (sem o "de").
+const SUBJECT_RX = /notas?\s+de\s+encomenda|envio\s+(?:de\s+)?n\.?\s*e\.?\s*[´'`’]?\s*s\b|(?:^|[\s:])n\.?\s*e\.?\s*[´'`’]?\s*s?\s+(?:data\s+de\s+servi|\d{1,2}\s*\/\s*\d{1,2}\b)|^\s*(?:(?:fw|fwd|re|enc|res|tr)\s*:\s*)*n\.?\s*e\.?\s*[´'`’]?\s*s?\s*[.!:-]*\s*$/i;
 const NE_RX = /\bNE\s*-?\s*(\d{4,})\b/i;
 const PLATE_RX = /^(?:[A-Z0-9]{2}\s*-\s*[A-Z0-9]{2}\s*-\s*[A-Z0-9]{2}|[A-Z0-9]{6})$/i;
 
