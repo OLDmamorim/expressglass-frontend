@@ -271,7 +271,56 @@ exports.handler = async (event) => {
 
     // PATCH - atualizar status de um serviço (ou marcar como visto)
     if (event.httpMethod === 'PATCH') {
-      const { id, status, notas, obs_tecnico, viewed, work_type, matricula, in_treatment, eurocode, ne_verbal } = JSON.parse(event.body || '{}');
+      const { id, status, notas, obs_tecnico, viewed, work_type, matricula, in_treatment, eurocode, ne_verbal, merge_into } = JSON.parse(event.body || '{}');
+
+      // Juntar um serviço repetido aos verdadeiros (só admin): a N.E. e os
+      // documentos passam para os serviços indicados (da mesma matrícula) e o
+      // repetido é apagado. Ex.: os criados por engano a partir de um email de
+      // Notas de Encomenda que ainda não era reconhecido.
+      if (id && Array.isArray(merge_into)) {
+        if (user.role !== 'admin') {
+          return { statusCode: 403, headers, body: JSON.stringify({ success: false, error: 'Apenas administradores' }) };
+        }
+        const targets = [...new Set(merge_into.map(Number).filter(n => Number.isInteger(n) && n > 0 && n !== Number(id)))];
+        if (!targets.length) return { statusCode: 400, headers, body: JSON.stringify({ success: false, error: 'merge_into vazio' }) };
+        await client.query('BEGIN');
+        try {
+          const { rows: [dup] } = await client.query('SELECT * FROM mycar_services WHERE id = $1 FOR UPDATE', [id]);
+          if (!dup) { await client.query('ROLLBACK'); return { statusCode: 404, headers, body: JSON.stringify({ success: false, error: 'Serviço não encontrado' }) }; }
+          const plate = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const { rows: real } = await client.query('SELECT id, matricula FROM mycar_services WHERE id = ANY($1::int[])', [targets]);
+          if (real.length !== targets.length || real.some(r => plate(r.matricula) !== plate(dup.matricula))) {
+            await client.query('ROLLBACK');
+            return { statusCode: 400, headers, body: JSON.stringify({ success: false, error: 'Os serviços têm de existir e ser da mesma matrícula' }) };
+          }
+          const stamp = new Date().toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon' });
+          const note = `[${stamp}] Recebeu a N.E. ${dup.nota_encomenda || ''} do serviço repetido #${dup.id} (${user.username || 'admin'})`.replace('  ', ' ');
+          await client.query(
+            `UPDATE mycar_services
+                SET nota_encomenda = COALESCE(nota_encomenda, $2),
+                    nota_encomenda_at = COALESCE(nota_encomenda_at, $3),
+                    historico = COALESCE(NULLIF(historico, '') || E'\\n', '') || $4,
+                    updated_at = NOW()
+              WHERE id = ANY($1::int[])`,
+            [targets, dup.nota_encomenda, dup.nota_encomenda_at, note]);
+          let documents = 0;
+          for (const t of targets) {
+            const { rowCount } = await client.query(
+              `INSERT INTO mycar_service_documents
+                 (service_id, kind, reference, filename, content_type, size_bytes, checksum, data, email_message_id)
+               SELECT $2, kind, reference, filename, content_type, size_bytes, checksum, data, email_message_id
+                 FROM mycar_service_documents WHERE service_id = $1
+               ON CONFLICT (service_id, checksum) DO NOTHING`, [dup.id, t]);
+            documents += rowCount;
+          }
+          await client.query('DELETE FROM mycar_services WHERE id = $1', [dup.id]);
+          await client.query('COMMIT');
+          return { statusCode: 200, headers, body: JSON.stringify({ success: true, merged: dup.id, into: targets, documents }) };
+        } catch (error) {
+          await client.query('ROLLBACK');
+          throw error;
+        }
+      }
 
       // N.E. dada verbalmente pela Mycar (ou desfazer): o serviço passa a contar
       // como tendo N.E. no mural e na vista cliente
