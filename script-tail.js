@@ -1422,6 +1422,7 @@ function bootApp() {
     // Localidade não é obrigatória: vem preenchida da morada. Se ficar vazia,
     // o cartão mostra o aviso "⚠️ Falta localidade" e dá para corrigir depois.
 
+    let savedId = editingId;
     try {
       if (editingId) {
         // UPDATE
@@ -1483,6 +1484,7 @@ function bootApp() {
         });
         // Fallback: se o novo serviço ainda não chegou na re-fetch, adicionar manualmente
         const createdId = created?.id;
+        savedId = createdId;
         if (createdId && !appointments.find(a => String(a.id) === String(createdId))) {
           appointments.push({ sortIndex: 1, ...payload, ...created, id: createdId });
         }
@@ -1502,6 +1504,9 @@ function bootApp() {
       document.getElementById('appointmentModal')?.classList?.remove('show');
       form.reset();
       editingId = null;
+
+      // Boas práticas de rota: mesma localidade na véspera / demasiadas no dia
+      window.avisarLocalidades?.({ ...payload, id: savedId }, appointments);
 
     } catch (err) {
       // Se o servidor RESPONDEU com erro (ex.: 409 matrícula já existe, 400

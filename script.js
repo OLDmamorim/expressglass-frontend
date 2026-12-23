@@ -2863,6 +2863,11 @@ async function onDropAppointment(id, targetBucket, targetIndex){
   }
 
   showToast('✅ Alterações gravadas.', 'success');
+
+  // Mudou de dia: lembrar as boas práticas de rota (véspera / nº de localidades)
+  if (targetBucket !== 'unscheduled' && oldBucket.split('|')[0] !== targetBucket.split('|')[0]) {
+    window.avisarLocalidades?.(a, appointments);
+  }
 }
 
 // ===== KM DE UM DIA, PELA ORDEM EM QUE ESTÁ =====
