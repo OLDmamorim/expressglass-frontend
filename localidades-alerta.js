@@ -1,6 +1,7 @@
 // localidades-alerta.js
 // Popup pedagógico depois de gravar um agendamento com data:
-//  1) a localidade já teve serviços na véspera (duas deslocações à mesma terra);
+//  1) a localidade já tem serviços na véspera ou no dia seguinte (duas
+//     deslocações à mesma terra);
 //  2) o dia fica com mais de duas localidades diferentes.
 // Não bloqueia nada: o agendamento já está gravado quando o popup aparece.
 (function (root, factory) {
@@ -40,6 +41,16 @@
     return lista.some(a => diaDe(a) === sabado) ? sabado : somaDias(iso, -3);
   }
 
+  // O mesmo para a frente: à sexta é o sábado, se tem serviços, ou a segunda;
+  // ao sábado é a segunda.
+  function seguinteDe(iso, lista) {
+    const dow = new Date(iso + 'T12:00:00').getDay();
+    if (dow === 6) return somaDias(iso, 2);
+    if (dow !== 5) return somaDias(iso, 1);
+    const sabado = somaDias(iso, 1);
+    return lista.some(a => diaDe(a) === sabado) ? sabado : somaDias(iso, 3);
+  }
+
   // Devolve null se não há nada a avisar.
   function analisar(appt, lista) {
     const dia = diaDe(appt);
@@ -47,9 +58,16 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || IGNORAR.has(loc)) return null;
     const todos = Array.isArray(lista) ? lista : [];
 
-    const vespera = vesperaDe(dia, todos);
-    const naVespera = todos.filter(a =>
-      diaDe(a) === vespera && norm(a.locality) === loc && String(a.id) !== String(appt.id));
+    // Serviços na mesma localidade nesse outro dia (sem contar o próprio)
+    const repetida = outroDia => {
+      const la = todos.filter(a =>
+        diaDe(a) === outroDia && norm(a.locality) === loc && String(a.id) !== String(appt.id));
+      return la.length
+        ? { dia: outroDia, matriculas: la.map(a => String(a.plate || '').trim()).filter(Boolean) }
+        : null;
+    };
+    const vespera = repetida(vesperaDe(dia, todos));
+    const seguinte = repetida(seguinteDe(dia, todos));
 
     const nomes = new Map();
     for (const a of [...todos.filter(x => diaDe(x) === dia), appt]) {
@@ -59,13 +77,12 @@
     const localidades = [...nomes.values()];
     const demasiadas = localidades.length > MAX_LOCALIDADES;
 
-    if (!naVespera.length && !demasiadas) return null;
+    if (!vespera && !seguinte && !demasiadas) return null;
     return {
       dia,
       localidade: String(appt.locality).trim(),
-      vespera: naVespera.length
-        ? { dia: vespera, matriculas: naVespera.map(a => String(a.plate || '').trim()).filter(Boolean) }
-        : null,
+      vespera,
+      seguinte,
       localidades: demasiadas ? localidades : null
     };
   }
@@ -88,11 +105,13 @@
         <div style="font-size:13px;color:#475569;line-height:1.45;">${texto}</div>
       </div>`;
     let html = '';
-    if (r.vespera) {
-      const mats = r.vespera.matriculas;
-      html += caixa(`📍 ${esc(r.localidade)} em dois dias seguidos`,
-        `Na véspera (${dataCurta(r.vespera.dia)}) já há serviço em <strong>${esc(r.localidade)}</strong>` +
-        `${mats.length ? ': ' + mats.map(esc).join(', ') : ''}. Juntar tudo no mesmo dia poupa uma deslocação.`);
+    const repetidas = [['Na véspera', r.vespera], ['No dia de trabalho seguinte', r.seguinte]].filter(x => x[1]);
+    if (repetidas.length) {
+      html += caixa(`📍 ${esc(r.localidade)} em ${repetidas.length + 1} dias seguidos`,
+        repetidas.map(([quando, x]) =>
+          `${quando} (${dataCurta(x.dia)}) já há serviço em <strong>${esc(r.localidade)}</strong>` +
+          `${x.matriculas.length ? ': ' + x.matriculas.map(esc).join(', ') : ''}.`).join('<br>') +
+        '<br>Juntar tudo no mesmo dia poupa deslocações.');
     }
     if (r.localidades) {
       html += caixa(`🗺️ ${r.localidades.length} localidades no mesmo dia`,
@@ -149,5 +168,5 @@
     }
   }
 
-  return { analisar, avisar, conteudo, norm, vesperaDe };
+  return { analisar, avisar, conteudo, norm, vesperaDe, seguinteDe };
 });

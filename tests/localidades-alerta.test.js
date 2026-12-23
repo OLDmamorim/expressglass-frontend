@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { analisar, conteudo, vesperaDe } = require('../localidades-alerta.js');
+const { analisar, conteudo, vesperaDe, seguinteDe } = require('../localidades-alerta.js');
 
 // 2026-12-23 é quarta-feira; 2026-12-21 é segunda-feira
 const s = (id, date, locality, plate = 'AA-00-0' + id) => ({ id, date, locality, plate });
@@ -59,4 +59,25 @@ test('sem data, sem localidade ou "Outra" não avisa', () => {
 test('o texto do popup não deixa passar HTML', () => {
   const r = analisar(s(9, '2026-12-23', '<b>X</b>'), [s(1, '2026-12-22', '<b>X</b>', '<img>')]);
   assert.doesNotMatch(conteudo(r), /<b>|<img>/);
+});
+
+test('avisa quando a localidade já está marcada no dia seguinte', () => {
+  const novo = s(9, '2026-12-23', 'Barcelos');
+  const r = analisar(novo, [s(1, '2026-12-24', 'barcelos', '74-16-EG'), novo]);
+  assert.equal(r.vespera, null);
+  assert.equal(r.seguinte.dia, '2026-12-24');
+  assert.deepEqual(r.seguinte.matriculas, ['74-16-EG']);
+  assert.match(conteudo(r), /em 2 dias seguidos/);
+  assert.equal(analisar(novo, [s(1, '2026-12-25', 'Barcelos'), novo]), null);
+});
+
+test('véspera e dia seguinte juntam-se no mesmo aviso', () => {
+  const r = analisar(s(9, '2026-12-23', 'Braga'), [s(1, '2026-12-22', 'Braga'), s(2, '2026-12-24', 'Braga')]);
+  assert.match(conteudo(r), /em 3 dias seguidos/);
+});
+
+test('depois de sexta vem o sábado com serviços, senão a segunda', () => {
+  assert.equal(seguinteDe('2026-12-18', []), '2026-12-21');
+  assert.equal(seguinteDe('2026-12-18', [s(1, '2026-12-19', 'Braga')]), '2026-12-19');
+  assert.equal(seguinteDe('2026-12-19', []), '2026-12-21');
 });
